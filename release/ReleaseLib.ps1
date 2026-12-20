@@ -382,15 +382,92 @@ function Get-ReleaseNotes {
 
 # ---------- GitHub release steps ----------
 
+function Get-ReleaseList {
+    <#
+    .SYNOPSIS
+        Returns every release (drafts included) of the repository (paginated).
+    .DESCRIPTION
+        Read-only (GET). Stops at the first short page; gives up after $MaxPages pages
+        (1000 releases).
+    #>
+    param([string]$Slug, [int]$MaxPages = 10)
+    $all = New-Object System.Collections.ArrayList
+    for ($page = 1; $page -le $MaxPages; $page++) {
+        $path = "repos/$Slug/releases?per_page=100&page=$page"
+        $chunk = @(Invoke-GitHubApi -Method GET -Path $path)
+        foreach ($c in $chunk) { if ($null -ne $c -and $c -isnot [bool]) { [void]$all.Add($c) } }
+        if ($chunk.Count -lt 100) { break }
+    }
+    return @($all)
+}
+
+function Get-Target {
+    <#
+    .SYNOPSIS
+        Returns a release's target_commitish, or '' when the property is absent (strict-mode safe).
+    #>
+    param($Release)
+    $p = $Release.PSObject.Properties['target_commitish']
+    if ($p) { return "$($p.Value)" }
+    return ''
+}
+
+function Select-DraftRelease {
+    <#
+    .SYNOPSIS
+        Picks the draft release for tag v<Version> that targets commit $Sha from a release list.
+    .DESCRIPTION
+        Matches on draft = true, tag_name = v<Version> and target_commitish = $Sha. The html_url is
+        never used: a draft's URL is "releases/tag/untagged-..." and carries no tag.
+        Returns the single match, or $null for none. Throws when more than one matches.
+    #>
+    param($List, [string]$Version, [string]$Sha)
+    $hits = @(@($List) | Where-Object {
+        $null -ne $_ -and $_.draft -eq $true -and $_.tag_name -eq "v$Version" -and
+        "$(Get-Target $_)" -ieq $Sha })
+    if ($hits.Count -gt 1) {
+        $ids = ($hits | ForEach-Object { $_.id }) -join ', '
+        throw "more than one draft for v$Version targets $Sha (ids $ids). Nothing was deleted."
+    }
+    if ($hits.Count -eq 1) { return $hits[0] }
+    return $null
+}
+
 function Assert-NoExistingRelease {
-    param([string]$Slug, [string]$Version)
-    if ($script:Rel.DryRun) { Write-RelLog "DRYRUN would check GitHub for an existing release/draft for v$Version."; return }
-    $list = Invoke-GitHubApi -Method GET -Path "repos/$Slug/releases?per_page=100"
-    foreach ($r in @($list)) {
-        if ($null -ne $r -and $r.tag_name -eq "v$Version") {
-            Stop-Gate 'release' "a release or draft for v$Version already exists on GitHub (id $($r.id)). Not deleting anything; ask the user."
+    <#
+    .SYNOPSIS
+        Gate: refuses when a release for v<Version> exists, except a draft that may be reused.
+    .DESCRIPTION
+        A published release (or any non-draft) for the tag always refuses; it is never touched.
+        A draft is returned for reuse only when -Sha is given and the draft's target_commitish
+        equals it. A draft for another commit, or several drafts, refuse. Nothing is deleted.
+        Returns $null when there is no release for the tag. In a dry-run it makes no network call.
+    #>
+    param([string]$Slug, [string]$Version, [string]$Sha = '')
+    if ($script:Rel.DryRun) {
+        Write-RelLog "DRYRUN would check GitHub for an existing release/draft for v$Version."
+        Write-RelLog "DRYRUN would reuse an existing draft if one exists for this commit."
+        return $null
+    }
+    $found = @(Get-ReleaseList -Slug $Slug | Where-Object { $_.tag_name -eq "v$Version" })
+    if ($found.Count -eq 0) { return $null }
+    foreach ($r in $found) {
+        if ($r.draft -ne $true) {
+            Stop-Gate 'release' ("a published release for v$Version exists (id $($r.id)); " +
+                'it is never touched. Ask the user.')
         }
     }
+    if ($found.Count -gt 1) {
+        $ids = ($found | ForEach-Object { $_.id }) -join ', '
+        Stop-Gate 'release' "more than one draft for v$Version exists (ids $ids). Ask the user."
+    }
+    $d = $found[0]
+    if (-not $Sha -or "$(Get-Target $d)" -ine $Sha) {
+        Stop-Gate 'release' ("a draft for v$Version (id $($d.id)) targets " +
+            "$(Get-Target $d), not this release commit $Sha. It is not deleted; ask.")
+    }
+    Write-RelLog "reusing existing draft id $($d.id)"
+    return $d
 }
 
 function Push-ReleaseCommit {
@@ -402,7 +479,17 @@ function Push-ReleaseCommit {
 }
 
 function New-DraftRelease {
-    param([string]$Slug, [string]$Version, [string]$Sha, [string]$Notes)
+    <#
+    .SYNOPSIS
+        Creates the draft release v<Version> at commit $Sha; returns its id, html_url, tag_name.
+    .DESCRIPTION
+        `gh release create` does not print the numeric id (the workflow needs it) and the new draft
+        can take a moment to show up in the list, so the draft is looked up by draft = true AND
+        tag_name = v<Version> AND target_commitish = $Sha, retrying $Attempts times, $DelaySeconds
+        apart. Zero matches after the last try, or more than one, throws; nothing is deleted.
+    #>
+    param([string]$Slug, [string]$Version, [string]$Sha, [string]$Notes,
+          [int]$Attempts = 6, [int]$DelaySeconds = 3)
     if ($script:Rel.DryRun) { Write-RelLog "DRYRUN would run: gh release create v$Version --draft --target $Sha"; return $null }
     $nf = Join-Path ([IO.Path]::GetTempPath()) ('invedit-notes-' + [guid]::NewGuid().ToString('N') + '.md')
     try {
@@ -411,18 +498,53 @@ function New-DraftRelease {
     } finally { if (Test-Path -LiteralPath $nf) { Remove-Item -LiteralPath $nf -Force } }
     if ($r.ExitCode -ne 0) { throw "gh release create failed (exit $($r.ExitCode)): $($r.Output)" }
     $url = @("$($r.Output)" -split "`r?`n" | Where-Object { $_.Trim() -ne '' }) | Select-Object -Last 1
-    # the workflow needs the numeric release id, which `gh release create` does not print
-    $list = Invoke-GitHubApi -Method GET -Path "repos/$Slug/releases?per_page=100"
-    $m = @($list | Where-Object { $null -ne $_ -and $_.tag_name -eq "v$Version" -and $_.draft }) | Select-Object -First 1
-    if (-not $m) { throw "the draft for v$Version was created ($url) but its id could not be read back. It was NOT deleted; check GitHub." }
+    $m = $null
+    for ($i = 1; $i -le $Attempts -and -not $m; $i++) {
+        $m = Select-DraftRelease -List (Get-ReleaseList -Slug $Slug) -Version $Version -Sha $Sha
+        if (-not $m -and $i -lt $Attempts) {
+            Write-RelLog "draft not listed yet (try $i of $Attempts); waiting $DelaySeconds s"
+            if ($DelaySeconds -gt 0) { Start-Sleep -Seconds $DelaySeconds }
+        }
+    }
+    if (-not $m) {
+        throw "the draft for v$Version was created ($url) but its id could not be read back " +
+            "after $Attempts tries. It was NOT deleted; check GitHub."
+    }
     return [pscustomobject]@{ id = $m.id; html_url = $m.html_url; tag_name = $m.tag_name }
 }
 
+function Update-DraftNotes {
+    <#
+    .SYNOPSIS
+        Replaces the notes of an existing DRAFT release through the API (PATCH body only).
+    .DESCRIPTION
+        Refuses (throws) unless the release object says draft = true, so a published release
+        can never be edited. Used only when an existing draft is reused.
+    #>
+    param([string]$Slug, $Release, [string]$Notes)
+    if ($script:Rel.DryRun) { Write-RelLog 'DRYRUN would update draft notes'; return $null }
+    if ($Release.draft -ne $true) {
+        throw "refusing to edit release $($Release.id): it is not a draft."
+    }
+    $path = "repos/$Slug/releases/$($Release.id)"
+    [void](Invoke-GitHubApi -Method PATCH -Path $path -Body @{ body = $Notes })
+    return $true
+}
+
 function Add-ReleaseAsset {
-    param([string]$Slug, [string]$Tag, [string]$File)
+    <#
+    .SYNOPSIS
+        Uploads one file to the draft release with `gh release upload`.
+    .DESCRIPTION
+        -Clobber adds --clobber (replace a same-named asset). Pass it only when reusing an existing
+        draft after a partial run; a fresh draft has no assets to replace.
+    #>
+    param([string]$Slug, [string]$Tag, [string]$File, [switch]$Clobber)
     $name = [System.IO.Path]::GetFileName($File)
     if ($script:Rel.DryRun) { Write-RelLog "DRYRUN would run: gh release upload $Tag $name"; return $null }
-    $r = Invoke-GhNetwork @('release', 'upload', $Tag, $File, '-R', $Slug)
+    $a = @('release', 'upload', $Tag, $File, '-R', $Slug)
+    if ($Clobber) { $a += '--clobber' }
+    $r = Invoke-GhNetwork $a
     if ($r.ExitCode -ne 0) { throw "gh release upload $name failed (exit $($r.ExitCode)): $($r.Output)" }
     return $true
 }

@@ -232,3 +232,16 @@
   tests/fixtures-private while the scanner test ran in parallel. Now it uses gitignored
   tests/logs/_selftest-<guid>; FixtureScanner.WorldDatFiles skips _selftest-* folders (used by
   the private-world load test and the round-trip theory); regression test added.
+
+## 2026-12-20 - Release resume support and draft id lookup fix
+- Live failure: first real release.ps1 -Version 1.1.0 created draft id 489985834 (tag v1.1.0,
+  target a495e4c) but the single immediate list call did not find it ("id could not be read
+  back"). The list JSON shape is fine (tag_name v1.1.0, draft true, html_url untagged-...);
+  re-running the lookup later finds it, so the cause was no retry (new draft not listed yet).
+- Changed release/ReleaseLib.ps1: paginated Get-ReleaseList, Select-DraftRelease (draft + tag +
+  target_commitish, fails on 0 or >1), New-DraftRelease retries 6x3s; Assert-NoExistingRelease
+  now returns a reusable draft for the same commit (published release or draft for another
+  commit still refuses); Update-DraftNotes (PATCH, draft only); Add-ReleaseAsset -Clobber.
+  release.ps1 reuses the draft, updates notes, uploads with --clobber. Dry-run: zero network.
+- 14 new self-tests (release script self-tests 81 pass). NOTE: a new commit changes HEAD, so
+  the existing draft (target a495e4c) is a "different commit" and is still refused.

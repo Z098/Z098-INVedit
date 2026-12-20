@@ -56,10 +56,12 @@ try {
     Assert-GhReady
     Write-RelLog 'GATE 4b ok: GitHub CLI ready'
     $slug = $null
+    $reuse = $null
     if (-not $DryRun) {
         $slug = Get-RepoSlug -Repo $repo
-        Assert-NoExistingRelease -Slug $slug -Version $Version
-        Write-RelLog "GitHub repository $slug; no existing release for v$Version"
+        $reuse = Assert-NoExistingRelease -Slug $slug -Version $Version -Sha $sha
+        $rid = if ($reuse) { $reuse.id } else { 'none' }
+        Write-RelLog "GitHub repository $slug; reusable draft: $rid"
     } else {
         $slug = try { Get-RepoSlug -Repo $repo } catch { '<owner>/<repo>' }
     }
@@ -114,6 +116,7 @@ try {
 
     if ($DryRun) {
         Write-RelLog '--- DRY RUN: all gates, build, tests and packaging passed. The real run would now:'
+        Assert-NoExistingRelease -Slug $slug -Version $Version -Sha $sha | Out-Null
         Push-ReleaseCommit -Repo $repo | Out-Null
         New-DraftRelease -Slug $slug -Version $Version -Sha $sha -Notes $notes | Out-Null
         foreach ($f in @($zip, "$zip.sha256", $testsZip)) { Add-ReleaseAsset -Slug $slug -Tag "v$Version" -File $f | Out-Null }
@@ -125,9 +128,17 @@ try {
 
     # ---- real run: only reached when every gate passed ----
     Push-ReleaseCommit -Repo $repo | Out-Null
-    $release = New-DraftRelease -Slug $slug -Version $Version -Sha $sha -Notes $notes
-    Write-RelLog "draft release created: id $($release.id) $($release.html_url)"
-    foreach ($f in @($zip, "$zip.sha256", $testsZip)) { Add-ReleaseAsset -Slug $slug -Tag "v$Version" -File $f | Out-Null }
+    if ($reuse) {
+        $release = $reuse   # resume: same commit, still a draft (checked by the gate)
+        Update-DraftNotes -Slug $slug -Release $release -Notes $notes | Out-Null
+        Write-RelLog "reusing existing draft id $($release.id) $($release.html_url)"
+    } else {
+        $release = New-DraftRelease -Slug $slug -Version $Version -Sha $sha -Notes $notes
+        Write-RelLog "draft release created: id $($release.id) $($release.html_url)"
+    }
+    foreach ($f in @($zip, "$zip.sha256", $testsZip)) {
+        Add-ReleaseAsset -Slug $slug -Tag "v$Version" -File $f -Clobber:([bool]$reuse) | Out-Null
+    }
     $started = Get-Date
     Start-ReleaseWorkflow -Slug $slug -Version $Version -ReleaseId $release.id | Out-Null
     Write-RelLog 'workflow dispatched; waiting for the result'

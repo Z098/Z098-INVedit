@@ -347,7 +347,10 @@ Test-Case 'first release: the draft is created with gh release create --draft, t
         param($a)
         [void]$script:sent.Add($a -join ' ')
         if ($a[0] -eq 'release') { $i = [array]::IndexOf($a, '--notes-file'); $script:notesSeen = Get-Content -LiteralPath $a[$i + 1] -Raw; return (Gh-Ok 'https://github.com/o/r/releases/tag/untagged-abc') }
-        if ($a[0] -eq 'api') { return (Gh-Ok '[{"id":42,"tag_name":"v1.1.0","draft":true,"html_url":"https://x/y"}]') }
+        if ($a[0] -eq 'api') {
+            $t = '"target_commitish":"' + ('b' * 40) + '","html_url":"https://x/y"'
+            return (Gh-Ok ('[{"id":42,"tag_name":"v1.1.0","draft":true,' + $t + '}]'))
+        }
         return (Gh-Err 'unexpected')
     }
     $rel = New-DraftRelease -Slug 'o/r' -Version '1.1.0' -Sha ('b' * 40) -Notes 'my notes'
@@ -360,7 +363,11 @@ Test-Case 'first release: the draft is created with gh release create --draft, t
 Test-Case 'a draft whose id cannot be read back throws (and nothing is deleted)' {
     $script:sent = New-Object System.Collections.ArrayList
     $script:Rel.Gh = { param($a) [void]$script:sent.Add($a -join ' '); if ($a[0] -eq 'release') { Gh-Ok 'https://x' } else { Gh-Ok '[]' } }
-    $threw = $false; try { New-DraftRelease -Slug 'o/r' -Version '1.1.0' -Sha ('b' * 40) -Notes 'n' | Out-Null } catch { $threw = $_.Exception.Message -like '*NOT deleted*' }
+    $threw = $false
+    $b40 = 'b' * 40
+    try { New-DraftRelease -Slug 'o/r' -Version '1.1.0' -Sha $b40 -Notes 'n' `
+        -Attempts 2 -DelaySeconds 0 | Out-Null }
+    catch { $threw = $_.Exception.Message -like '*NOT deleted*' }
     Assert-True $threw 'must explain the draft was left alone'
 }
 Test-Case 'a failing gh release create throws' {
@@ -376,6 +383,150 @@ Test-Case 'asset upload goes through gh release upload on the draft tag' {
     $script:Rel.Gh = { param($a) Gh-Err 'boom' }
     $threw = $false; try { Add-ReleaseAsset -Slug 'o/r' -Tag 'v1.1.0' -File 'x.zip' | Out-Null } catch { $threw = $true }
     Assert-True $threw 'failed upload throws'
+}
+# ---- draft id lookup and resume (reuse of an existing draft) ----
+$script:shaA = 'a' * 40
+$script:shaB = 'b' * 40
+# One release object as the API returns it (a draft's html_url is "untagged-...", with no tag).
+function New-RelJson([int]$Id, [string]$Tag, [bool]$Draft, [string]$Sha) {
+    $d = if ($Draft) { 'true' } else { 'false' }
+    $u = if ($Draft) { 'untagged-721a373ce608a0a24c3d' } else { $Tag }
+    '{"id":' + $Id + ',"tag_name":"' + $Tag + '","target_commitish":"' + $Sha + '",' +
+        '"name":"INVedit ' + $Tag + '","draft":' + $d + ',"prerelease":false,"assets":[],' +
+        '"html_url":"https://github.com/o/r/releases/tag/' + $u + '"}'
+}
+function New-RelList([string[]]$Items) { '[' + ($Items -join ',') + ']' }
+# Installs a mock gh that records every call in $script:sent and answers with $Reply.
+function Use-Gh([scriptblock]$Reply) {
+    $script:sent = New-Object System.Collections.ArrayList
+    $script:reply = $Reply
+    $script:Rel.Gh = { param($a) [void]$script:sent.Add($a -join ' '); & $script:reply $a }
+}
+function Test-OnlyGets { -not ($script:sent | Where-Object { $_ -notlike 'api -X GET *' }) }
+function Get-Reusable { Assert-NoExistingRelease -Slug 'o/r' -Version '1.1.0' -Sha $shaB }
+function New-TestDraft {
+    New-DraftRelease -Slug 'o/r' -Version '1.1.0' -Sha $shaB -Notes 'n' -Attempts 3 -DelaySeconds 0
+}
+function Test-Throws([scriptblock]$Body, [string]$Like) {
+    try { & $Body } catch { return ($_.Exception.Message -like $Like) }
+    return $false
+}
+
+Test-Case 'id lookup: finds the draft by tag + draft + commit despite an untagged-... html_url' {
+    $json = New-RelList @((New-RelJson 7 'v1.0.0' $false $shaA),
+        (New-RelJson 489 'v1.1.0' $true $shaB))
+    $m = Select-DraftRelease -List ($json | ConvertFrom-Json) -Version '1.1.0' -Sha $shaB
+    Assert-True ($m.id -eq 489) 'matched id 489'
+    Assert-True ($m.html_url -like '*untagged-*') 'fixture really has an untagged url'
+}
+Test-Case 'id lookup: zero matches gives null (wrong commit, published, empty list)' {
+    $l = New-RelList @((New-RelJson 1 'v1.1.0' $true $shaA), (New-RelJson 2 'v1.1.0' $false $shaB))
+    $l = $l | ConvertFrom-Json
+    Assert-True ($null -eq (Select-DraftRelease -List $l -Version '1.1.0' -Sha $shaB)) 'no match'
+    Assert-True ($null -eq (Select-DraftRelease -List @() -Version '1.1.0' -Sha $shaB)) 'empty'
+}
+Test-Case 'id lookup: two matching drafts throw and name both ids' {
+    $l = New-RelList @((New-RelJson 1 'v1.1.0' $true $shaB), (New-RelJson 2 'v1.1.0' $true $shaB))
+    $l = $l | ConvertFrom-Json
+    $sel = { Select-DraftRelease -List $l -Version '1.1.0' -Sha $shaB }
+    $ok = Test-Throws $sel '*more than one draft*1, 2*'
+    Assert-True $ok 'two matches must throw'
+}
+Test-Case 'id lookup: follows pagination until a short page' {
+    $filler = (1..100 | ForEach-Object { New-RelJson (1000 + $_) "v0.$_" $false $shaA }) -join ','
+    $last = New-RelList @((New-RelJson 489 'v1.1.0' $true $shaB))
+    Use-Gh { param($a) if ($a[3] -like '*page=1') { Gh-Ok "[$filler]" } else { Gh-Ok $last } }
+    $all = Get-ReleaseList -Slug 'o/r'
+    Assert-True ($all.Count -eq 101) "count $($all.Count)"
+    Assert-True ($script:sent.Count -eq 2) "calls: $($script:sent.Count)"
+    Assert-True ($script:sent[1] -like '*page=2') 'second call asks for page 2'
+    $m = Select-DraftRelease -List $all -Version '1.1.0' -Sha $shaB
+    Assert-True ($null -ne $m) 'found on page 2'
+}
+Test-Case 'draft creation retries until the new draft is listed, then returns its id' {
+    $script:n = 0
+    $listed = New-RelList @((New-RelJson 489 'v1.1.0' $true $shaB))
+    Use-Gh {
+        param($a)
+        if ($a[0] -eq 'release') { return (Gh-Ok 'https://github.com/o/r/releases/tag/untagged-x') }
+        $script:n++
+        if ($script:n -lt 3) { Gh-Ok '[]' } else { Gh-Ok $listed }
+    }
+    $rel = New-TestDraft
+    Assert-True ($rel.id -eq 489 -and $script:n -eq 3) "id $($rel.id) after $($script:n) lists"
+}
+Test-Case 'draft creation: two matching drafts throw and nothing is deleted' {
+    $two = New-RelList @((New-RelJson 1 'v1.1.0' $true $shaB), (New-RelJson 2 'v1.1.0' $true $shaB))
+    Use-Gh { param($a) if ($a[0] -eq 'release') { Gh-Ok 'u' } else { Gh-Ok $two } }
+    Assert-True (Test-Throws { New-TestDraft | Out-Null } '*more than one draft*') 'must throw'
+    Assert-True (-not ($script:sent | Where-Object { $_ -like '*delete*' })) 'no delete'
+}
+Test-Case 'resume: a draft for the same commit is reused (logged), only GET calls are made' {
+    $script:Rel.LogFile = Join-Path $tmpRoot 'reuse.log'
+    $one = New-RelList @((New-RelJson 489 'v1.1.0' $true $shaB))
+    Use-Gh { param($a) Gh-Ok $one }
+    $d = Get-Reusable
+    Assert-True ($d.id -eq 489) 'returns the draft'
+    $log = Get-Content $script:Rel.LogFile -Raw
+    Assert-True ($log -like '*reusing existing draft id 489*') 'logged'
+    Assert-True (Test-OnlyGets) 'only GET calls'
+}
+Test-Case 'resume: a published release for the tag is refused even for the same commit' {
+    $one = New-RelList @((New-RelJson 5 'v1.1.0' $false $shaB))
+    Use-Gh { param($a) Gh-Ok $one }
+    Expect-Gate { Get-Reusable } 'release' 'published release'
+    Assert-True (Test-OnlyGets) 'only GET calls'
+}
+Test-Case 'resume: a draft for another commit is refused and not deleted' {
+    $one = New-RelList @((New-RelJson 6 'v1.1.0' $true $shaA))
+    Use-Gh { param($a) Gh-Ok $one }
+    Expect-Gate { Get-Reusable } 'release' 'not this release commit'
+    Assert-True (Test-OnlyGets) 'only GET calls'
+}
+Test-Case 'resume: other tags do not matter; no release at all gives null' {
+    $one = New-RelList @((New-RelJson 3 'v1.0.0' $false $shaA))
+    Use-Gh { param($a) Gh-Ok $one }
+    Assert-True ($null -eq (Get-Reusable)) 'null'
+}
+Test-Case 'resume: notes go through the API (PATCH) for a draft, never for a published release' {
+    Use-Gh { param($a) Gh-Ok '{"id":489}' }
+    $draft = [pscustomobject]@{ id = 489; draft = $true }
+    $pub = [pscustomobject]@{ id = 5; draft = $false }
+    Update-DraftNotes -Slug 'o/r' -Release $draft -Notes 'new' | Out-Null
+    $c = $script:sent[0]
+    Assert-True ($c -like 'api -X PATCH repos/o/r/releases/489 --input *') $c
+    $upd = { Update-DraftNotes -Slug 'o/r' -Release $pub -Notes 'x' }
+    $refused = Test-Throws $upd '*not a draft*'
+    Assert-True $refused 'refused'
+    Assert-True ($script:sent.Count -eq 1) 'no second call'
+}
+Test-Case 'asset upload uses --clobber only when asked (reusing a draft)' {
+    Use-Gh { param($a) Gh-Ok '' }
+    Add-ReleaseAsset -Slug 'o/r' -Tag 'v1.1.0' -File 'a.zip' | Out-Null
+    Add-ReleaseAsset -Slug 'o/r' -Tag 'v1.1.0' -File 'a.zip' -Clobber | Out-Null
+    Assert-True ($script:sent[0] -notlike '*--clobber*') 'fresh draft: no clobber'
+    $want = 'release upload v1.1.0 a.zip -R o/r --clobber'
+    Assert-True ($script:sent[1] -eq $want) $script:sent[1]
+}
+Test-Case 'dry-run: the resume gate, notes update and clobber upload make zero network calls' {
+    $script:Rel.DryRun = $true
+    $script:Rel.Gh = { param($a) throw 'gh must not be called' }
+    Assert-True ($null -eq (Get-Reusable)) 'null in dry-run'
+    $draft = [pscustomobject]@{ id = 1; draft = $true }
+    Update-DraftNotes -Slug 'o/r' -Release $draft -Notes 'n' | Out-Null
+    Add-ReleaseAsset -Slug 'o/r' -Tag 'v1.1.0' -File 'a.zip' -Clobber | Out-Null
+    Assert-True ($script:Rel.NetworkCalls -eq 0) 'NetworkCalls is 0'
+}
+Test-Case 'a token in gh output never reaches the log during draft lookup' {
+    $script:Rel.LogFile = Join-Path $tmpRoot 'lookup.log'
+    $listed = New-RelList @((New-RelJson 489 'v1.1.0' $true $shaB))
+    Use-Gh {
+        param($a)
+        if ($a[0] -eq 'release') { Gh-Ok 'made with token ghp_selftest_token_value' }
+        else { Gh-Ok $listed }
+    }
+    New-TestDraft | Out-Null
+    Assert-True ((Get-Content $script:Rel.LogFile -Raw) -notlike '*ghp_selftest*') 'no token in log'
 }
 Test-Case 'workflow dispatch uses gh workflow run with version and release id' {
     $script:sent = New-Object System.Collections.ArrayList
