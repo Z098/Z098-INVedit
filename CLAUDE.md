@@ -1,0 +1,142 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project Overview
+
+Z098 INVedit is a Windows desktop inventory editor for Minecraft: Java Edition, written in C# with WinForms on .NET Framework 4.8/4.8.1. It is a fork of CS-INVedit by Jorch72. Users are Minecraft players who edit player inventories in `level.dat` / playerdata `.dat` files or standalone `.inv` files: items, counts, durability, enchantments, written books, and names/lore.
+
+The code was last fully working for Minecraft 1.7.4. An unfinished May 2024 commit began a 1.20.4 migration (item ids changed to strings). The project is being updated to the current Minecraft Java Edition (see the update plan; the plan is not yet approved). Source: github.com/Z098/Z098-INVedit. Public domain (see README).
+
+## Common Commands
+
+- **Build**: TBD — pending approved update plan. Currently `INVedit.sln` / `INVedit.csproj` (old-style csproj), built with Visual Studio / MSBuild on Windows. The build/test location is an open decision in the update plan.
+- **Run**: TBD — pending approved update plan. The app is a WinExe; `Program.cs` requires `items.txt` beside the exe and loads images from cwd-relative `include/` paths.
+- **Tests**: None exist yet; a test project is planned (TBD — pending approved update plan).
+- **Single test**: TBD — pending approved update plan.
+- **Lint**: None configured.
+- **Type check**: n/a (the C# compiler does this).
+
+Note: the Visual Studio project must be kept in sync with every change (see Important Patterns).
+
+## Architecture
+
+### High-Level Structure
+
+WinForms desktop app, loosely layered:
+- **UI**: `MainForm.cs` (main window with quick-load world lists, update checker, and backup), `Page.cs` (one tab per open file, with 36 `ItemSlot`s), `ItemSlot.cs` / `DeleteItemSlot.cs` (slot controls with drag/drop), `EditForm.cs` (written-book editor), `EnchantForm.cs` (enchantment editor), `ItemDataForm.cs` (name/lore/skull owner editor), `AboutForm.cs`.
+- **Model**: `Item.cs` wraps an `NbtTag` compound; `Inventory.cs` loads/saves the Inventory list.
+- **Data**: `Data.cs` parses `include/items.txt` (items, groups, enchantments, images).
+- **NBT**: `NBT/*.cs` (reader, writer, tag classes) with `Utility/` big-endian helpers.
+- `Program.cs` is the entry point (also handles the `-update` / `-finish` self-update arguments). `Platform.cs` detects the OS.
+
+### Task Orchestration Workflow
+
+This project uses a Sonnet-manager orchestration pattern. See `PROGRAMMING_WORKFLOW.md` in the solution folder for details on how work is routed:
+- Simple tasks (code search, routine reviews, simple debugging, low-complexity features) → Haiku agents
+- Moderate/complex feature implementation, complex code review, moderate debugging → Sonnet agents
+- Architecture planning → Plan agent (Opus)
+- Debugging (difficult) → Plan agent (Opus)
+
+Sonnet acts as manager, managing context, delegating to agents, and synthesizing results. Opus is the highest model tier used.
+
+### Key Directories
+
+- **Solution folder**: `Z:\Z098 INVedit` — the project root; holds `INVedit.sln`, `INVedit.csproj`, `CLAUDE.md`, and the three `*_WORKFLOW.md` files. Session memory goes in a `memory/` subfolder here (TBD until the first memory save).
+- `include/`: item data and textures (`items.txt` plus ~700 PNG textures; currently 1.7.4-era numeric data).
+- `images/`: UI icons.
+- `screens/`: screenshots.
+- `NBT/` and `Utility/`: low-level NBT and big-endian helper code.
+- `Properties/`: AssemblyInfo.
+
+### Data Model / State Management
+
+Items are NBT compounds (`id`, `Count`, `Slot`, `Damage`, and an optional `tag` holding enchantments `ench`, display name/lore, book fields, and skull owner) wrapped by `Item`. Slot numbering is the 1.7 scheme (0-8 hotbar, 9-35 main, 100-103 armor boots..head); there is no offhand support yet. A save navigates root -> Data -> Player -> Inventory. This is the old (pre-1.13 / pre-1.20.5) format and is what the update will change.
+
+### External Dependencies
+
+- No NuGet packages; only System, System.Core, System.Drawing, System.Windows.Forms.
+- Minecraft's own data (item list, textures) is the key external dependency; how it is sourced is TBD — pending approved update plan.
+- Silk Icons (Mark James) and Minecraft sprites (Mojang) are third-party assets noted in the README.
+
+## Important Patterns
+
+- **CLAUDE.md rules**: Rules in this file cannot be contradicted without asking the user first. This is the most important pattern to follow.
+- **Issue and feature tracking**: All issues and features are tracked in GitHub. The user creates GitHub records at the beginning. Check the repository issues/pull requests for context before starting work.
+- **Session restore protocol**: On session restore, always check GitHub for any new issues, PRs, or updates that may affect current work.
+- **Planning before building**: Always create and share a detailed plan with the user before starting implementation. Get approval on the approach and architecture before writing code.
+- **Release gates**: Only release/deploy when explicitly asked by the user. Do not initiate releases automatically. A code review must be done before every release.
+- **Memory management**: Save session memory and context to the solution folder for continuity across sessions.
+- **Tool access**: Ask for permission before requesting access to required tools, folders, or connections.
+- **Code review before testing**: Code must be reviewed (by an agent) before any testing is run. Review issues are fixed first, then tests are run.
+- **Testing discipline**: Create robust tests for each step. Tests must pass before moving on to the next step.
+- **Build locally, publish with a workflow**: Release files are built locally, then a GitHub workflow is used to publish them. GitHub never builds the release.
+- **Where tests run**: Dev builds are tested and run locally. Testing or running anything on GitHub (e.g., GitHub Actions workflows) is only for releases: the draft release package is tested there before publishing. Never use GitHub to test or run dev work.
+- **Test scripts and human test plans**: Every feature needs a testing script. Anything that must be done by a human is written up as a testing plan for the human. See TESTING_WORKFLOW.md.
+- **Diagnostic data**: Every program must provide a way to output diagnostic data (e.g., logging, a diagnostics/debug mode, or a status/health report) so issues can be investigated and debugged. Include this when planning and building a program.
+- **Self-update**: Every program must be able to update itself (e.g., check GitHub releases for a newer version and install it). Include this when planning and building a program, and keep it compatible with the release process below.
+- **Keep the Visual Studio project up to date**: Every change must keep the Visual Studio solution and project files (`INVedit.sln`, `INVedit.csproj`, and any added projects such as test projects) in sync — add, remove, or rename entries for source files, resources, content/include files, references, and build settings whenever the corresponding files change, so the solution always opens and builds cleanly in Visual Studio.
+- **Orchestrator delegates everything**: The orchestrator (Sonnet) never does work directly; all work goes through agents running in the background, so the orchestrator is always available for user input.
+- **Task orchestration workflow**: Follow the Sonnet-manager orchestration pattern. See PROGRAMMING_WORKFLOW.md for how work is routed to Haiku (simple tasks), Sonnet (moderate tasks), and Opus via the Plan agent (architecture, difficult debugging) based on task type and complexity.
+
+## Common Pitfalls
+
+- **Offhand items are dropped on save**: `Inventory.cs` discards slots it does not know (e.g. -106) with a warning.
+- **Saving can corrupt files**: `NbtTag.Save` opens with `File.OpenWrite` (no truncate), so a smaller re-save leaves stale trailing bytes; compound key order is not preserved (Dictionary); NBT strings use UTF-8, not Java modified UTF-8.
+- **NBT reader limits**: it supports tag types 1-11 only; LongArray (12) makes it throw, and list element types are limited.
+- **Unfinished 2024 migration**: setting a string on a TAG_Short `id` silently turns it into TAG_String, which old Minecraft rejects; `items.txt` is still 1.7.4 numeric.
+- **Working-directory-relative data**: `items.txt` and `include/` images are loaded relative to the working directory and the csproj has no CopyToOutputDirectory for them, so the app fails to start unless they sit beside the exe.
+- **Built-in updater**: it uses plain HTTP to old mirrors with no integrity check and has bugs (`Program.cs` checks `args[0]`; the `MainForm.cs` local variable `current` shadows a field); it is slated to be replaced by a GitHub Releases updater.
+- **No logging**: errors only show as MessageBox and some exceptions are swallowed.
+- **Repo noise**: the committed `.vs/` folder and a non-portable SourceAnalysis path in the csproj should be cleaned up.
+
+## Testing Strategy
+
+See `TESTING_WORKFLOW.md` in the solution folder for comprehensive testing guidance.
+
+The testing approach includes:
+- No tests exist yet.
+- A test project, fixture NBT files (real-format files for each supported Minecraft version), and test scripts under `tests/` are planned.
+- Human test plans go under `tests/human/` (see TESTING_WORKFLOW.md).
+- The build/test location is an open decision (TBD — pending approved update plan).
+
+Key principle: Tests must pass before moving to the next step. Sonnet manages testing tasks, delegating to Haiku (simple), Sonnet (complex), and Opus (strategy, difficult cases) agents based on complexity.
+
+## GitHub Integration
+
+- All issues, features, and bugs are tracked in GitHub Issues
+- On session restore, check GitHub for new issues, pull requests, or updates
+- Reference GitHub issue/PR numbers when committing code
+- Keep descriptions in GitHub synchronized with actual implementation status
+
+## Deployment / Release Process
+
+Releases are initiated only when explicitly requested by the user. Do not deploy automatically.
+
+See `RELEASE_WORKFLOW.md` in the solution folder for the full release workflow. Files are built locally by the release script, then a GitHub workflow tests them and publishes the release, including the tag.
+
+The release process follows these steps:
+1. **Code review**: Have an agent review the code going into the release; fix any issues before continuing
+2. **Create release script**: Build a release script that automates the packaging and deployment process (only on first release; update as needed for solution changes)
+3. **Run script (local build)**: Execute the release script to build the files locally and create distributable packages using zip compression, push the commit, create a draft GitHub release through the API, upload the assets, and trigger the GitHub release workflow
+4. **Test on GitHub**: The workflow tests the package on GitHub only (never locally) against the draft release; if tests fail, the release stays a draft
+5. **Publish (workflow)**: Only if GitHub testing passes, the GitHub workflow creates the annotated version tag, pushes it, and publishes the release. Publishing is done by the workflow, never by building on GitHub
+
+Do not publish until the code review is done, GitHub testing passes, and the user explicitly approves. Dev builds are tested locally; only release testing happens on GitHub.
+
+## Memory and Continuity
+
+Session context and memory should be saved to the solution folder for continuity across sessions. This includes:
+- Design decisions and architectural notes
+- Session summaries
+- Important context that aids future sessions
+
+When starting a task, create memory of what's being done so that if token limit is hit, the next session will know what was in progress.
+
+## Troubleshooting
+
+### App won't start / missing items.txt or images
+`Program.cs` needs `items.txt` beside the exe and loads `include/` textures from cwd-relative paths. Fix: make sure the `include/` content is copied beside the exe.
+
+### A saved world/inventory looks corrupted or items vanish
+Restore the `.dat` backup that MainForm creates before saving (`CreateBackup`). Then check for offhand/unknown slots (dropped on save), a newer Minecraft format than the editor supports, or a stale-bytes file left by `File.OpenWrite`.
