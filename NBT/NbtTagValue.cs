@@ -51,6 +51,7 @@ namespace Minecraft.NBT
 				case NbtTagType.ByteArray: str += "TAG_Byte_Array"; break;
 				case NbtTagType.String: str += "TAG_String"; break;
 				case NbtTagType.IntArray: str += "TAG_Int_Array"; break;
+				case NbtTagType.LongArray: str += "TAG_Long_Array"; break;
 			}
 			if (Name != null)
 				str += "(\""+Name+"\")";
@@ -60,6 +61,9 @@ namespace Minecraft.NBT
 			} else if (Type == NbtTagType.IntArray) {
 				int length = ((int[])Value).Length;
 				str += ": ["+length + ((length == 1) ? " int]" : " ints]");
+			} else if (Type == NbtTagType.LongArray) {
+				int length = ((long[])Value).Length;
+				str += ": ["+length + ((length == 1) ? " long]" : " longs]");
 			} else str += ": "+Value;
 			return str;
 		}
@@ -76,6 +80,7 @@ namespace Minecraft.NBT
 			if (value is byte[]) return NbtTagType.ByteArray;
 			if (value is string) return NbtTagType.String;
 			if (value is int[])  return NbtTagType.IntArray;
+			if (value is long[]) return NbtTagType.LongArray;
 			return NbtTagType.End;
 		}
 	}

@@ -70,3 +70,7 @@
 - User said PLAN approved (update-plan.md status line updated).
 - Open decisions remaining: A, A2, C2 (GitHub API token), F, H.
 - Fixes to csproj/designer build are still unverified.
+
+## 2026-12-19 (later) — Phase 2 started
+- Doc edits (Workflow tool rules, 4-agent cap) committed as 261330a. Decision A: net481 xUnit test project (tests/INVedit.Tests).
+- Phase 2 NBT engine workflow running: run id wf_b3566a24-bad (4 agents: implement, tests, Opus review, fix+test). Script: C:\Users\Curtis\.claude\projects\F--Projects-vs2026-Z098-INVedit\0d924321-0258-4d5c-a3a2-f828212302cd\workflows\scripts\phase2-nbt-engine-wf_b3566a24-bad.js (resume with resumeFromRunId). Results uncommitted until reviewed.

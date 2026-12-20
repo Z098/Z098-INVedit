@@ -37,8 +37,7 @@ namespace Minecraft.NBT
                 throw new Exception("Can't change the name of a Tag not in a Compound.");
             if (Parent.Contains(name))
                 throw new Exception("This key is already present in the Tag's Parent.");
-            Parent.Remove(this);
-            Parent.Add(name, this);
+            Parent.RenameChild(this, name);
         }
 
         public void Remove()
@@ -51,6 +50,11 @@ namespace Minecraft.NBT
         internal abstract NbtTag Clone();
 
         #region Load and Save
+        /// <summary>The compression this tag was read with (set on the root tag by Load/Read/Deserialize), or null if unknown.</summary>
+        public NbtCompression? LoadedCompression { get; internal set; }
+
+        /// <summary>Loads a file. The compression (GZip, zlib or none) is detected from the file header; the
+        /// <paramref name="compressed"/> argument is kept for source compatibility and is ignored.</summary>
         public static NbtTag Load(string path, bool compressed = true)
         {
             string name;
@@ -58,11 +62,7 @@ namespace Minecraft.NBT
         }
         public static NbtTag Load(string path, out string name, bool compressed = true)
         {
-            NbtTag tag;
-            using (Stream stream = File.OpenRead(path))
-                tag = Read(stream, out name, compressed);
-            if (tag == null || tag.Type != NbtTagType.Compound)
-                throw new FormatException("Root tag has to be Compound.");
+            NbtTag tag = Deserialize(File.ReadAllBytes(path), out name);
             return tag;
         }
         public static NbtTag Read(Stream stream, bool compressed = false)
@@ -70,26 +70,71 @@ namespace Minecraft.NBT
             string name;
             return Read(stream, out name, compressed);
         }
+        /// <summary>Reads a tag from a stream, detecting GZip, zlib or uncompressed data by header.
+        /// Note: this consumes the whole remaining stream and the root must be a Compound
+        /// (previously it read exactly one tag of any type).</summary>
         public static NbtTag Read(Stream stream, out string name, bool compressed = false)
         {
             if (stream == null)
                 throw new ArgumentNullException("stream");
             if (!stream.CanRead)
                 throw new ArgumentException("Can't read from stream.", "stream");
+            MemoryStream ms = new MemoryStream();
+            stream.CopyTo(ms);
+            return Deserialize(ms.ToArray(), out name);
+        }
+
+        /// <summary>Parses NBT bytes (GZip, zlib or uncompressed, detected by header). The root must be a Compound.</summary>
+        public static NbtTag Deserialize(byte[] data, out string name)
+        {
+            if (data == null)
+                throw new ArgumentNullException("data");
+            NbtCompression compression;
+            Stream source;
+            if (data.Length >= 2 && data[0] == 0x1F && data[1] == 0x8B)
+            {
+                compression = NbtCompression.GZip;
+                source = new GZipStream(new MemoryStream(data), CompressionMode.Decompress);
+            }
+            else if (data.Length >= 2 && data[0] == 0x78 && ((data[0] << 8) | data[1]) % 31 == 0)
+            {
+                if ((data[1] & 0x20) != 0)
+                    throw new NbtFormatException("zlib preset dictionary is not supported.", 1);
+                compression = NbtCompression.ZLib;
+                source = new DeflateStream(new MemoryStream(data, 2, data.Length - 2), CompressionMode.Decompress);
+            }
+            else
+            {
+                compression = NbtCompression.None;
+                source = new MemoryStream(data);
+            }
             NbtTag tag;
-            if (compressed)
-                using (Stream gz = new GZipStream(stream, CompressionMode.Decompress))
-                    tag = new NbtReader(gz).Read(out name);
-            else tag = new NbtReader(stream).Read(out name);
+            try
+            {
+                using (source)
+                    tag = new NbtReader(source).Read(out name);
+            }
+            catch (InvalidDataException ex)
+            {
+                throw new NbtFormatException("Corrupt " + compression + " data: " + ex.Message, -1);
+            }
+            if (tag == null || tag.Type != NbtTagType.Compound)
+                throw new NbtFormatException("Root tag has to be Compound.", 0);
+            tag.LoadedCompression = compression;
             return tag;
         }
 
-        public void Save(string path, string name = "", bool compress = true)
+        /// <summary>Saves to a file (replacing its contents completely). With compress == null the compression the
+        /// tag was loaded with is used, or GZip if unknown; true = GZip, false = none.</summary>
+        public void Save(string path, string name = "", bool? compress = null)
         {
             if (Type != NbtTagType.Compound)
                 throw new NotSupportedException();
-            using (Stream stream = File.OpenWrite(path))
-                Write(stream, name, compress);
+            NbtCompression mode = compress.HasValue
+                ? (compress.Value ? NbtCompression.GZip : NbtCompression.None)
+                : (LoadedCompression ?? NbtCompression.GZip);
+            // Serialize fully first so a failure can't leave a half-written file; WriteAllBytes truncates.
+            File.WriteAllBytes(path, Serialize(name, mode));
         }
         public void Write(Stream stream, string name = "", bool compress = false)
         {
@@ -97,10 +142,43 @@ namespace Minecraft.NBT
                 throw new ArgumentNullException("stream");
             if (!stream.CanWrite)
                 throw new ArgumentException("Can't write to stream.", "stream");
-            if (compress)
-                using (Stream gz = new GZipStream(stream, CompressionMode.Compress))
-                    new NbtWriter(gz).Write(name, this);
-            else new NbtWriter(stream).Write(name, this);
+            byte[] data = Serialize(name, compress ? NbtCompression.GZip : NbtCompression.None);
+            stream.Write(data, 0, data.Length);
+        }
+
+        /// <summary>Serializes this tag (with the given root name) to a byte array.</summary>
+        public byte[] Serialize(string name = "", NbtCompression compression = NbtCompression.None)
+        {
+            MemoryStream raw = new MemoryStream();
+            new NbtWriter(raw).Write(name, this);
+            byte[] rawBytes = raw.ToArray();
+            if (compression == NbtCompression.None)
+                return rawBytes;
+            MemoryStream result = new MemoryStream();
+            if (compression == NbtCompression.GZip)
+            {
+                using (Stream gz = new GZipStream(result, CompressionMode.Compress, true))
+                    gz.Write(rawBytes, 0, rawBytes.Length);
+            }
+            else
+            {
+                result.WriteByte(0x78);
+                result.WriteByte(0x9C);
+                using (Stream df = new DeflateStream(result, CompressionMode.Compress, true))
+                    df.Write(rawBytes, 0, rawBytes.Length);
+                uint a = 1, b = 0;
+                foreach (byte x in rawBytes)
+                {
+                    a = (a + x) % 65521;
+                    b = (b + a) % 65521;
+                }
+                uint adler = (b << 16) | a;
+                result.WriteByte((byte)(adler >> 24));
+                result.WriteByte((byte)(adler >> 16));
+                result.WriteByte((byte)(adler >> 8));
+                result.WriteByte((byte)adler);
+            }
+            return result.ToArray();
         }
         #endregion
 
@@ -186,7 +264,7 @@ namespace Minecraft.NBT
             if (keys.Length != values.Length)
                 throw new ArgumentException("The number of keys and values has to be equal.");
             for (int i = 0; i < keys.Length; i++)
-                Add(keys[0], values[i]);
+                Add(keys[i], values[i]);
         }
         public NbtTag Add(object value)
         {
@@ -219,6 +297,14 @@ namespace Minecraft.NBT
             throw new NotSupportedException();
         }
 
+        public virtual bool TryGet(string key, out NbtTag tag)
+        {
+            throw new NotSupportedException();
+        }
+        internal virtual void RenameChild(NbtTag item, string name)
+        {
+            throw new NotSupportedException();
+        }
         public virtual bool Contains(string key)
         {
             throw new NotSupportedException();
@@ -292,6 +378,10 @@ namespace Minecraft.NBT
         public static explicit operator string(NbtTag tag)
         {
             return tag.Value + "";
+        }
+        public static explicit operator long[](NbtTag tag)
+        {
+            return (long[])tag.Value;
         }
         public static explicit operator int[](NbtTag tag)
         {

@@ -5,3 +5,4 @@ using System.Reflection;
 [assembly: AssemblyProduct("INVedit")]
 [assembly: AssemblyCopyright("Copyright 2012")]
 [assembly: AssemblyVersion("1.0.2")]
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("INVedit.Tests")]

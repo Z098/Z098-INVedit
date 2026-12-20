@@ -1,17 +1,19 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace Minecraft.NBT
 {
 	class NbtTagCompound : NbtTag
 	{
+		// Insertion-ordered: _items keeps order, _dict gives O(1) lookup.
+		List<NbtTag> _items = new List<NbtTag>();
 		Dictionary<string, NbtTag> _dict = new Dictionary<string, NbtTag>();
 		
 		public override NbtTagType Type {
 			get { return NbtTagType.Compound; }
 		}
 		
-		public override int Count { get { return _dict.Count; } }
+		public override int Count { get { return _items.Count; } }
 		
 		public override NbtTag this[string key] {
 			get { return _dict[key]; }
@@ -20,10 +22,19 @@ namespace Minecraft.NBT
 					throw new ArgumentNullException("key");
 				if (value == null)
 					throw new ArgumentNullException("value");
-				if (Contains(key)) Remove(_dict[key]);
 				if (value.Parent != null)
 					value = value.Clone();
-				Add(key, value);
+				NbtTag old;
+				if (_dict.TryGetValue(key, out old)) {
+					// Replace in place so the key keeps its position.
+					int index = _items.IndexOf(old);
+					old._name = null;
+					old.Parent = null;
+					_items[index] = value;
+				} else _items.Add(value);
+				_dict[key] = value;
+				value._name = key;
+				value.Parent = this;
 			}
 		}
 		
@@ -43,6 +54,7 @@ namespace Minecraft.NBT
 			if (item.Parent != null)
 				item = item.Clone();
 			_dict.Add(key, item);
+			_items.Add(item);
 			item._name = key;
 			item.Parent = this;
 			return item;
@@ -53,24 +65,38 @@ namespace Minecraft.NBT
 			return _dict.ContainsKey(key);
 		}
 		
+		public override bool TryGet(string key, out NbtTag tag)
+		{
+			return _dict.TryGetValue(key, out tag);
+		}
+		
+		internal override void RenameChild(NbtTag item, string name)
+		{
+			_dict.Remove(item._name);
+			_dict.Add(name, item);
+			item._name = name;
+		}
+		
 		protected override void Remove(NbtTag item)
 		{
 			_dict.Remove(item.Name);
+			_items.Remove(item);
 			item._name = null;
 			item.Parent = null;
 		}
 		public override void Clear()
 		{
-			foreach (NbtTag item in this) {
+			foreach (NbtTag item in _items) {
 				item._name = null;
 				item.Parent = null;
 			}
+			_items.Clear();
 			_dict.Clear();
 		}
 		
 		public override IEnumerator<NbtTag> GetEnumerator()
 		{
-			return _dict.Values.GetEnumerator();
+			return _items.GetEnumerator();
 		}
 		
 		internal override string ToString(int indent)

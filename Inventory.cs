@@ -28,8 +28,9 @@ namespace INVedit
 		
 		public static void Save(NbtTag parent, Dictionary<byte, ItemSlot> slots)
 		{
-			if (parent.Contains("Inventory")) parent["Inventory"].Remove();
-			NbtTag inventory = parent.Add("Inventory", NbtTag.CreateList(NbtTagType.Compound));
+			NbtTag inventory = NbtTag.CreateList(NbtTagType.Compound);
+			parent["Inventory"] = inventory; // replaces in place, keeping the key's position
+			inventory = parent["Inventory"];
 			foreach (ItemSlot slot in slots.Values) {
 				if (slot.Item == null) continue;
 				inventory.Add(slot.Item.tag);

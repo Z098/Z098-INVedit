@@ -1,6 +1,5 @@
-﻿using System;
+using System;
 using System.IO;
-using System.Text;
 
 using Minecraft.Utility;
 
@@ -64,10 +63,15 @@ namespace Minecraft.NBT
 					Write((string)tag.Value);
 					break;
 				case NbtTagType.List:
+					if (tag.Count > 0 && tag.ListType == NbtTagType.End)
+						throw new NbtFormatException("Non-empty list with End element type.", -1);
 					Write((byte)tag.ListType);
 					Write(tag.Count);
-					foreach (NbtTag item in tag)
+					foreach (NbtTag item in tag) {
+						if (item.Type != tag.ListType)
+							throw new NbtFormatException("List of " + tag.ListType + " contains a " + item.Type + " tag.", -1);
 						Write(item, false);
+					}
 					break;
 				case NbtTagType.Compound:
 					foreach(NbtTag item in tag)
@@ -77,8 +81,11 @@ namespace Minecraft.NBT
 				case NbtTagType.IntArray:
 					Write((int[])tag.Value);
 					break;
+				case NbtTagType.LongArray:
+					Write((long[])tag.Value);
+					break;
 				default:
-					throw new FormatException("Unknown TagType '"+(int)tag.Type+"'.");
+					throw new NbtFormatException("Unknown TagType '"+(int)tag.Type+"'.", -1);
 			}
 		}
 		
@@ -113,17 +120,23 @@ namespace Minecraft.NBT
 		}
 		void Write(string value)
 		{
-			int length = Encoding.UTF8.GetByteCount(value);
-			if (length > short.MaxValue)
+			byte[] bytes = ModifiedUtf8.GetBytes(value);
+			if (bytes.Length > ushort.MaxValue)
 				throw new Exception("String too long.");
-			Write((short)length);
-			_writer.Write(Encoding.UTF8.GetBytes(value));
+			Write(unchecked((short)(ushort)bytes.Length));
+			_writer.Write(bytes);
 		}
 		void Write(int[] value)
 		{
 			Write(value.Length);
 			foreach (int i in value)
 				_writer.Write(i);
+		}
+		void Write(long[] value)
+		{
+			Write(value.Length);
+			foreach (long l in value)
+				_writer.Write(l);
 		}
 	}
 }

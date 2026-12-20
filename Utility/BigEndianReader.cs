@@ -10,7 +10,10 @@ namespace Minecraft.Utility
 		
 		private byte[] ReadEnsured(int length)
 		{
-			return BigEndianUtility.EnsureEndian(ReadBytes(length));
+			byte[] bytes = ReadBytes(length);
+			if (bytes.Length < length)
+				throw new EndOfStreamException("Unexpected end of stream.");
+			return BigEndianUtility.EnsureEndian(bytes);
 		}
 		public override short ReadInt16()
 		{

@@ -17,7 +17,7 @@ namespace Minecraft.NBT
 			set {
 				if (Count != 0)
 					throw new InvalidOperationException("Can't change ListType if List isn't empty.");
-				if (value < NbtTagType.Byte || value > NbtTagType.Compound)
+				if (value < NbtTagType.End || value > NbtTagType.LongArray)
 					throw new ArgumentException("'"+(int)value+"' is not a valid ListType.", "value");
 				_type = value;
 			}
@@ -37,7 +37,7 @@ namespace Minecraft.NBT
 		
 		public NbtTagList(NbtTagType type)
 		{
-			if (type < NbtTagType.End || type > NbtTagType.Compound)
+			if (type < NbtTagType.End || type > NbtTagType.LongArray)
 				throw new ArgumentException("'"+(int)type+"' is not a valid ListType.", "type");
 			_type = type;
 		}
@@ -55,6 +55,7 @@ namespace Minecraft.NBT
 				throw new ArgumentNullException("item");
 			if (item.Parent != null)
 				item = item.Clone();
+			if (_type == NbtTagType.End && _list.Count == 0) _type = item.Type;
 			_list.Add(item);
 			item.Parent = this;
 			return item;
@@ -65,6 +66,7 @@ namespace Minecraft.NBT
 				throw new ArgumentNullException("item");
 			if (item.Parent != null)
 				item = item.Clone();
+			if (_type == NbtTagType.End && _list.Count == 0) _type = item.Type;
 			_list.Insert(index, item);
 			item.Parent = this;
 			return item;
@@ -124,6 +126,7 @@ namespace Minecraft.NBT
 				case NbtTagType.List: str += "TAG_List"; break;
 				case NbtTagType.Compound: str += "TAG_Compound"; break;
 				case NbtTagType.IntArray: str += "TAG_Int_Array"; break;
+				case NbtTagType.LongArray: str += "TAG_Long_Array"; break;
 			}
 			if (Count != 0) {
 				str += "\n"+new string(' ', indent*2)+"{\n";

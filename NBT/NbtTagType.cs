@@ -15,6 +15,7 @@ namespace Minecraft.NBT
 		String,
 		List,
 		Compound,
-		IntArray
+		IntArray,
+		LongArray
 	}
 }
