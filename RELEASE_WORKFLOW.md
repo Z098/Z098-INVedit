@@ -76,6 +76,32 @@ powershell -File release\release.ps1 -Version 1.1.0 -NotesFile notes.md   # the 
   annotated tag through the API and publishes the draft only after the checksum, `--selftest`
   and the test bundle all pass.
 
+## Recovering from a failed publish
+
+The workflow's last mutating step makes the tag in three moves: create the annotated tag
+object, create the ref `refs/tags/v<version>`, then PATCH the draft to published. Every `gh`
+call is followed by an exit-code check, the ref is re-read, and the PATCH runs only after that.
+If the run dies after the ref exists but before the PATCH succeeds, this is left on GitHub:
+
+- the release is still a draft (or, if only the verify step failed, published);
+- the annotated tag object and `refs/tags/v<version>` exist and point at the release commit;
+- a re-run stops at "Tag v<version> already exists; refusing".
+
+Nothing is deleted automatically, by the workflow or by an agent. Stop and tell the user, who
+decides. Inspect with read-only commands (replace `<slug>`, `<id>`, `<ver>`):
+
+```
+gh run list -R <slug> --workflow release.yml --limit 5
+gh run view <run-id> -R <slug> --log-failed
+gh api repos/<slug>/releases/<id>                    # draft? tag_name? assets?
+gh api repos/<slug>/git/matching-refs/tags/v<ver>    # which tag refs exist
+gh api repos/<slug>/git/ref/tags/v<ver>              # the ref and its tag object sha
+gh api repos/<slug>/git/tags/<tag-object-sha>        # the object it points at
+```
+
+Options for the user: if the tag points at the release commit, publish the draft by hand with
+that tag; or delete the tag ref and re-run the workflow. Either is the user's decision.
+
 ## Review sign-off records
 
 Every review writes `reviews/<yyyy-mm-dd>-<scope>-<shortsha>.md` containing these lines (one per line, exact keys):

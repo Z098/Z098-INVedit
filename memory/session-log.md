@@ -290,3 +290,11 @@
   block parses as PowerShell (no yaml lib here); v<ver> before / untagged-hex after PATCH.
 - Only provable live: the workflow run itself (curl asset download with redirect, vstest output
   format, tag + PATCH of the draft).
+
+## 2026-12-20 review M1 of 6fe8950: native exit codes in release.yml
+- Tag-and-publish step: exit-code check after every gh call (tag object, ref, ref re-read,
+  PATCH); tag sha must be 40-hex before the ref; PATCH only after the ref re-read matches.
+  Validate/download/verify steps also check $LASTEXITCODE before using gh/curl output.
+- Existing-tag check is now an exact match on refs/tags/v<VERSION> (m2). Long lines wrapped.
+- RELEASE_WORKFLOW.md: new section "Recovering from a failed publish" (no auto-delete).
+- New structural self-tests in tests/release/release.selftests.ps1. Needs push + re-review.

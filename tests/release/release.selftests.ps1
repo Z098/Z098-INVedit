@@ -933,11 +933,13 @@ Test-Case 'real captured draft shape (public metadata only): reused, upload tag 
 # evaluated against sample tag names (B1: it once refused the untagged-<hex> form).
 function Get-WorkflowTagOk([string]$Tag, [string]$Version = '1.1.0') {
     $yml = Get-Content -LiteralPath (Join-Path $releaseDir '..\.github\workflows\release.yml') -Raw
-    $m = [regex]::Match($yml, '(?m)^\s*\$tagOk = (.+)$')
+    # The expression may continue on the next line after a trailing -or.
+    $m = [regex]::Match($yml, '(?m)^\s*\$tagOk = (.+?(?:-or\s*\r?\n.+)?)\r?$')
     if (-not $m.Success) { throw 'release.yml has no $tagOk expression' }
+    $expr = $m.Groups[1].Value -replace '\r?\n', ' '
     $rel = [pscustomobject]@{ tag_name = $Tag }
     $env:VERSION = $Version
-    try { return [bool](Invoke-Expression $m.Groups[1].Value) } finally { Remove-Item Env:VERSION }
+    try { return [bool](Invoke-Expression $expr) } finally { Remove-Item Env:VERSION }
 }
 Test-Case 'workflow tag check: accepts v<ver> and untagged-<hex>, refuses everything else' {
     Assert-True (Get-WorkflowTagOk 'v1.1.0') 'v1.1.0'
@@ -972,6 +974,67 @@ Test-Case 'workflow yaml: every run block parses as PowerShell' {
         [void][System.Management.Automation.Language.Parser]::ParseInput($b, [ref]$null, [ref]$errs)
         Assert-True ($errs.Count -eq 0) "parse errors: $($errs | ForEach-Object { $_.Message })"
     }
+}
+# M1 of the 6fe8950 review: pwsh does not throw on a failing gh, so the publish step must check
+# $LASTEXITCODE after every native call. These are structural text tests of the yaml.
+function Get-WorkflowLines { @(Get-Content -LiteralPath (Join-Path $releaseDir '..\.github\workflows\release.yml')) }
+function Get-StepLines([string]$StepName) {
+    $in = $false; $out = @()
+    foreach ($l in (Get-WorkflowLines)) {
+        if ($l -match '^\s+- name: ') { $in = ($l -like "*$StepName*"); continue }
+        if ($in) { $out += $l }
+    }
+    return $out
+}
+function Test-ExitCodeAfter([string[]]$Lines, [string]$Pattern) {
+    $n = 0
+    for ($i = 0; $i -lt $Lines.Count; $i++) {
+        if ($Lines[$i] -match '^\s*#' -or $Lines[$i] -notmatch $Pattern) { continue }
+        $n++
+        if ($i + 1 -ge $Lines.Count -or $Lines[$i + 1] -notmatch '\$LASTEXITCODE -ne 0\) \{ throw') {
+            throw "no exit-code check after: $($Lines[$i].Trim())"
+        }
+    }
+    return $n
+}
+Test-Case 'workflow: every gh api call in tag-and-publish is followed by an exit-code check' {
+    $s = Get-StepLines 'Tag and publish'
+    Assert-True ($s.Count -gt 5) 'step found'
+    $n = Test-ExitCodeAfter $s '\bgh api\b'
+    Assert-True ($n -eq 4) "tag, ref, re-read and PATCH calls checked (found $n)"
+}
+Test-Case 'workflow: every gh api and curl call in every step is followed by an exit-code check' {
+    $n = Test-ExitCodeAfter (Get-WorkflowLines) '(\bgh api\b|\bcurl\.exe\b)'
+    Assert-True ($n -ge 12) "checked $n calls"
+}
+Test-Case 'workflow: tag sha is validated before the ref, and PATCH comes after the re-read' {
+    $s = (Get-StepLines 'Tag and publish') -join "`n"
+    $iSha = $s.IndexOf('$tagSha -notmatch'); $iRef = $s.IndexOf('git/refs')
+    $iRead = $s.IndexOf('git/ref/tags'); $iPatch = $s.IndexOf('-X PATCH')
+    Assert-True ($iSha -ge 0 -and $iSha -lt $iRef) 'sha validated before creating the ref'
+    Assert-True ($iRef -lt $iRead -and $iRead -lt $iPatch) 'ref created, re-read, then PATCH'
+    Assert-True ($s -match '\[0-9a-f\]\{40\}') '40-hex check present'
+    Assert-True ($s -match 'does not match the tag object; not published') 'confirm before PATCH'
+}
+Test-Case 'workflow: the existing-tag check is an exact ref match, not a prefix match' {
+    $s = (Get-StepLines 'Validate inputs') -join "`n"
+    Assert-True ($s -match '\$_\.ref -ceq "refs/tags/v\$env:VERSION"') 'exact ref compare'
+    Assert-True ($s -match 'already exists; refusing') 'still refuses when the tag exists'
+    # evaluate the filter on sample refs
+    $sample = @('refs/tags/v1.1.0-rc1', 'refs/tags/v1.1.01', 'refs/tags/v1.1.0')
+    $env:VERSION = '1.1.0'
+    try {
+        $hit = @($sample | ForEach-Object { [pscustomobject]@{ ref = $_ } } |
+            Where-Object { $_.ref -ceq "refs/tags/v$env:VERSION" })
+        $none = @(@('refs/tags/v1.1.0-rc1') | ForEach-Object { [pscustomobject]@{ ref = $_ } } |
+            Where-Object { $_.ref -ceq "refs/tags/v$env:VERSION" })
+    } finally { Remove-Item Env:VERSION }
+    Assert-True ($hit.Count -eq 1 -and $none.Count -eq 0) 'exact match only'
+}
+Test-Case 'workflow: the validate and tag-and-publish steps have no line over 100 characters' {
+    $long = @((Get-StepLines 'Validate inputs') + (Get-StepLines 'Tag and publish') |
+        Where-Object { $_.Length -gt 100 })
+    Assert-True ($long.Count -eq 0) "long lines: $($long.Count): $($long | Select-Object -First 1)"
 }
 Test-Case 'publish: draft reported as v<ver> before the PATCH and untagged-hex after it' {
     $d = (New-RelJson 489 'v1.1.0' $true $shaB @()) | ConvertFrom-Json   # tag_name v1.1.0
