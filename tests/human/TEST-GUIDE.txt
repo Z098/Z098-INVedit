@@ -20,7 +20,7 @@ WHAT YOU NEED
  1. build\INVedit.exe from the test kit folder (or from the unzipped
     INVedit-testkit-<version> folder).
     If it is a zip, unzip it first; do not run the exe from inside the zip. You need
-    Windows with .NET Framework 4.8 or later. (If you build it yourself, the
+    Windows with .NET Framework 4.8.1 or later. (If you build it yourself, the
     bin\Debug\net481 folder of your build can be used instead.)
  2. The 1.7.10 test world from the kit: the folder worlds\1_7_10. Do NOT
     open the original; copy the folder first (step 1 below). Use the 1.7.10

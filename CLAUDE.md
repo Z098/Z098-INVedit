@@ -6,7 +6,7 @@ repository.
 ## Project Overview
 
 Z098 INVedit is a Windows desktop inventory editor for Minecraft: Java Edition, written in C#
-with WinForms on .NET Framework 4.8/4.8.1. It is a fork of CS-INVedit by Jorch72. Users are
+with WinForms on .NET Framework 4.8.1. It is a fork of CS-INVedit by Jorch72. Users are
 Minecraft players who edit player inventories in `level.dat` / playerdata `.dat` files or
 standalone `.inv` files: items, counts, durability, enchantments, written books, and
 names/lore.
@@ -212,7 +212,7 @@ in `%APPDATA%\INVedit\settings.ini`.
 See `TESTING_WORKFLOW.md` in the solution folder for comprehensive testing guidance.
 
 The testing approach includes:
-- Automated tests exist: the xUnit project `tests/INVedit.Tests` (about 280 tests: NBT,
+- Automated tests exist: the xUnit project `tests/INVedit.Tests` (a few hundred tests: NBT,
   scaling, settings, backups, save logic, editors, version rules, scripts) and the release
   script self-tests in `tests/release/`. Run both with `tests/run-tests.ps1`.
 - Round-trip tests read the real worlds in `tests/fixtures-private/` (gitignored; filled by

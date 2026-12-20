@@ -41,7 +41,8 @@ First release of Z098 INVedit from this repository: an inventory editor for Mine
 
 1. Download `INVedit-v1.1.0.zip` from the assets below.
 2. Unzip it to a folder of your choice.
-3. Run `INVedit.exe`. It needs Windows with .NET Framework 4.8 or newer.
+3. Run `INVedit.exe`. It needs Windows with .NET Framework 4.8.1 or newer.
+   Windows 11 includes it; on Windows 10 install it from Microsoft.
 
 ## Verify the download (optional)
 
@@ -49,7 +50,7 @@ Download `INVedit-v1.1.0.zip.sha256` too, then in PowerShell run:
 
     Get-FileHash INVedit-v1.1.0.zip -Algorithm SHA256
 
-The hash must match the one in the `.sha256` file.
+The hash must match the one in the `.sha256` file (upper/lower case is ignored).
 
 ## Safety note
 

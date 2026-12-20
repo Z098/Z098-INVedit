@@ -209,7 +209,11 @@
   must not be edited). TEST-GUIDE no longer names a dev path; step 13 text updated for backups.
 - tests/human/release-v1.1.0.md written (steps 2-15 Pass, reported by the user).
 - New user rules: lines at most 100 characters in hand-written files, code documented.
-- Independent re-review of a9cdde4: APPROVED (reviews/2026-12-20-v1.1.0-a9cdde4.md, 495bb63). User reports step 13 re-test passed again after the dev10 kit refresh (build number not stated by the user); recorded in tests/human/release-v1.1.0.md. Release gates left: user asks for the release, approves notes; CLAUDE.md rules (100 columns, documented code) and .editorconfig still to be added. Not committed yet.
+- Independent re-review of a9cdde4: APPROVED (reviews/2026-12-20-v1.1.0-a9cdde4.md, 495bb63).
+  User reports the step 13 re-test passed again after the dev10 kit refresh (build number not
+  stated by the user); recorded in tests/human/release-v1.1.0.md. Release gates left: user asks
+  for the release, approves notes; CLAUDE.md rules (100 columns, documented code) and
+  .editorconfig still to be added. Not committed yet.
 
 ## 2026-12-20 - Documents updated for v1.1.0
 - Docs only, no code change: CLAUDE.md brought up to date (commands, architecture, pitfalls,
@@ -217,3 +221,8 @@
   (not linked into any csproj or the sln: no repo-level file mechanism exists); README.md,
   ROADMAP.md and release/notes-v1.1.0.md written. Ready for review of the docs diff, then the
   release dry run.
+
+## 2026-12-20 - Docs review fixes
+- Fixed docs review findings: .NET Framework 4.8.1 (not 4.8) in CLAUDE.md, README, release
+  notes and TEST-GUIDE; hash compare ignores case; removed stale screenshot line; test count
+  no longer stated. Scripts still say 4.8 (not edited): tests/make-test-kit.ps1:45.

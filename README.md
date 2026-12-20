@@ -3,8 +3,6 @@ Z098 INVedit
 
 Z098 INVedit is an inventory editor for the game [Minecraft][1] (Java Edition).
 
-Screenshot will be added with first release.
-
 Features
 --------
 
@@ -32,7 +30,8 @@ Features
 Requirements
 ------------
 
-- Windows with .NET Framework 4.8 or newer.
+- Windows with .NET Framework 4.8.1 or newer.
+  Windows 11 includes it; on Windows 10 install it from Microsoft.
 
 May work with Mono or Wine, but you'll have to test that yourself.
 
