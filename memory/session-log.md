@@ -209,3 +209,4 @@
   must not be edited). TEST-GUIDE no longer names a dev path; step 13 text updated for backups.
 - tests/human/release-v1.1.0.md written (steps 2-15 Pass, reported by the user).
 - New user rules: lines at most 100 characters in hand-written files, code documented.
+- Independent re-review of a9cdde4: APPROVED (reviews/2026-12-20-v1.1.0-a9cdde4.md, 495bb63). User reports step 13 re-test passed again after the dev10 kit refresh (build number not stated by the user); recorded in tests/human/release-v1.1.0.md. Release gates left: user asks for the release, approves notes; CLAUDE.md rules (100 columns, documented code) and .editorconfig still to be added. Not committed yet.

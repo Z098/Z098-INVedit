@@ -35,4 +35,6 @@ fixes are covered by steps 2, 14 and 15 of the current guide.
 
 (1) The drop-down menu stayed on top of the file dialog on 1.1.0-dev6. The backup
 behaviour changed after this test (a new timestamped backup per save, see the review
-record); the wording of step 13 was updated to match.
+record); the wording of step 13 was updated to match. After the kit was refreshed to
+1.1.0-dev10 the user reported step 13 passed again (reported 2026-12-20; the user did not
+state the build number in that message and said the re-test was already done).
