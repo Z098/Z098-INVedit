@@ -269,9 +269,8 @@ namespace INVedit
             // saveFileDialog
             // 
             this.saveFileDialog.DefaultExt = "inv";
-            this.saveFileDialog.Filter = "All supported files|*.dat;*.inv|Minecraft files (*.dat)|*.dat|Inventory files (*." +
-    "inv)|*.inv|All files (*.*)|*.*";
-            this.saveFileDialog.Title = "Save inventory";
+            this.saveFileDialog.Filter = "Inventory files (*.inv)|*.inv";
+            this.saveFileDialog.Title = "Save inventory (.inv)";
             // 
             // openFileDialog
             // 

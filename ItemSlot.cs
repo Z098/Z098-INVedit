@@ -2,6 +2,7 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.Drawing.Text;
 using System.Windows.Forms;
 using System.Collections.Generic;
 
@@ -11,7 +12,9 @@ namespace INVedit
     {
         // Drawing sizes are written for 100% and multiplied by the current layout factor (see S).
         Font font1 = new Font(FontFamily.GenericMonospace, 8, FontStyle.Bold);
-        Font font2 = new Font(FontFamily.GenericMonospace, 10, FontStyle.Bold);
+        // Item count font (Segoe UI Bold, or generic bold sans-serif); created lazily from the slot width.
+        Font countFont;
+        float countFontPixels;
         double scale = 1.0;
         protected static Item other = null;
 
@@ -42,11 +45,9 @@ namespace INVedit
         public void ApplyScale(double factor)
         {
             scale = factor;
-            Font old1 = font1, old2 = font2;
+            Font old1 = font1;
             font1 = new Font(FontFamily.GenericMonospace, (float)(8 * factor), FontStyle.Bold);
-            font2 = new Font(FontFamily.GenericMonospace, (float)(10 * factor), FontStyle.Bold);
             old1.Dispose();
-            old2.Dispose();
             Invalidate();
         }
 
@@ -57,7 +58,7 @@ namespace INVedit
             if (disposing)
             {
                 font1.Dispose();
-                font2.Dispose();
+                if (countFont != null) countFont.Dispose();
             }
             base.Dispose(disposing);
         }
@@ -235,7 +236,7 @@ namespace INVedit
             g.PixelOffsetMode = PixelOffsetMode.Half;
 
             if (Item != null && Item.Enchanted)
-                g.FillRectangle(new SolidBrush(Color.FromArgb(80, Color.SlateBlue)), S(5), S(5), Width - 2 * S(5), Height - 2 * S(5));
+                using (SolidBrush tint = new SolidBrush(Color.FromArgb(80, Color.SlateBlue))) g.FillRectangle(tint, S(5), S(5), Width - 2 * S(5), Height - 2 * S(5));
 
             int imageSize = S(32); g.DrawImage(image, (ClientSize.Width - imageSize) / 2, (ClientSize.Height - imageSize) / 2, imageSize, imageSize);
 
@@ -263,14 +264,7 @@ namespace INVedit
                 Color color2 = Color.White;
                 if (Item.Count > Item.Stack)
                     color1 = Color.FromArgb(172, 0, 0);
-                DrawString2(g, color1, 3, 1, value);
-                DrawString2(g, color1, 4, 1, value);
-                DrawString2(g, color1, 2, 2, value);
-                DrawString2(g, color1, 5, 2, value);
-                DrawString2(g, color1, 3, 3, value);
-                DrawString2(g, color1, 4, 3, value);
-                DrawString2(g, color2, 3, 2, value);
-                DrawString2(g, color2, 4, 2, value);
+                DrawCount(g, color1, color2, value);
             }
             if (Data.items.ContainsKey(Item.ID) &&
                 !Data.items[Item.ID].ContainsKey(Item.Damage + ""))
@@ -278,12 +272,12 @@ namespace INVedit
                 if (Item.Damage > 0 && Item.Damage <= Item.MaxDamage && Item.MaxDamage > 0)
                 {
                     Rectangle rect = new Rectangle(S(5), ClientSize.Height - S(8), ClientSize.Width - 2 * S(5), Math.Max(S(3), 1));
-                    g.FillRectangle(new SolidBrush(Color.Black), rect);
+                    using (SolidBrush back = new SolidBrush(Color.Black)) g.FillRectangle(back, rect);
                     byte b = (byte)(Item.Damage * 255 / Item.MaxDamage);
                     Color color = Color.FromArgb(b, 255 - b, 0);
                     int width = (int)((1 - (double)Item.Damage / Item.MaxDamage) * (ClientSize.Width - 2 * S(5)));
                     rect = new Rectangle(S(5), ClientSize.Height - S(8), width, Math.Max(S(3), 1));
-                    g.FillRectangle(new SolidBrush(color), rect);
+                    using (SolidBrush bar = new SolidBrush(color)) g.FillRectangle(bar, rect);
                 }
                 else
                 {
@@ -307,27 +301,53 @@ namespace INVedit
             }
         }
 
+        /// <summary>The count font for the current slot width. Rebuilt only when the width changes.</summary>
+        Font GetCountFont()
+        {
+            float pixels = CountFont.PixelSize(ClientSize.Width);
+            if (countFont == null || Math.Abs(pixels - countFontPixels) > 0.01f)
+            {
+                Font old = countFont;
+                using (FontFamily family = CountFont.CreateFamily())
+                    countFont = new Font(family, pixels, FontStyle.Bold, GraphicsUnit.Pixel);
+                countFontPixels = pixels;
+                if (old != null) old.Dispose();
+            }
+            return countFont;
+        }
+
+        /// <summary>Draws the item count at the bottom right: dark outline and shadow, then the text, all offsets scaled by S().</summary>
+        void DrawCount(Graphics g, Color outline, Color text, string value)
+        {
+            Font font = GetCountFont();
+            int o = CountFont.OutlineOffset(scale);
+            float x = ClientSize.Width - S(3) - o;
+            float y = ClientSize.Height - S(2) - o;
+            TextRenderingHint oldHint = g.TextRenderingHint;
+            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            using (StringFormat format = (StringFormat)StringFormat.GenericTypographic.Clone())
+            {
+                format.Alignment = StringAlignment.Far;
+                format.LineAlignment = StringAlignment.Far;
+                using (SolidBrush dark = new SolidBrush(outline))
+                    foreach (Point p in CountFont.OutlinePoints(o))
+                        g.DrawString(value, font, dark, x + p.X, y + p.Y, format);
+                using (SolidBrush light = new SolidBrush(text))
+                    g.DrawString(value, font, light, x, y, format);
+            }
+            g.TextRenderingHint = oldHint;
+        }
+
         void DrawString(Graphics g, Color color, int x, int y, string text)
         {
-            g.DrawString(text, font1, new SolidBrush(color), S(x) + S(2), S(y) + S(1));
-        }
-        void DrawString2(Graphics g, Color color, int x, int y, string text)
-        {
-            StringFormat format = new StringFormat()
-            {
-                Alignment = StringAlignment.Far,
-                LineAlignment = StringAlignment.Far
-            };
-            g.DrawString(text, font2, new SolidBrush(color), ClientSize.Width - S(x), ClientSize.Width - S(y), format);
+            using (SolidBrush brush = new SolidBrush(color))
+                g.DrawString(text, font1, brush, S(x) + S(2), S(y) + S(1));
         }
         void DrawString3(Graphics g, Color color, int x, int y, string text)
         {
-            StringFormat format = new StringFormat()
-            {
-                Alignment = StringAlignment.Center,
-                LineAlignment = StringAlignment.Center
-            };
-            g.DrawString(text, font1, new SolidBrush(color), ClientSize.Width / 2 + S(x), ClientSize.Width / 2 + S(y), format);
+            using (StringFormat format = new StringFormat() { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+            using (SolidBrush brush = new SolidBrush(color))
+                g.DrawString(text, font1, brush, ClientSize.Width / 2 + S(x), ClientSize.Width / 2 + S(y), format);
         }
     }
 }

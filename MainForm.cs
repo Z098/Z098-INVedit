@@ -14,17 +14,6 @@ namespace INVedit
 {
     public partial class MainForm : Form, IScalable
     {
-        static string appdata;
-        static MainForm()
-        {
-            if (Platform.Current == Platform.Windows)
-                appdata = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) + "/.minecraft";
-            else if (Platform.Current == Platform.Mac)
-                appdata = Environment.GetEnvironmentVariable("HOME") + "/Library/Application Support/minecraft";
-            else
-                appdata = Environment.GetEnvironmentVariable("HOME") + "/.minecraft";
-        }
-
         EnchantForm enchantForm = null;
         EditForm editForm = null;
         ItemDataForm itemDataForm = null;
@@ -73,6 +62,7 @@ namespace INVedit
             // Apply the user's font size and UI scale, then restore the last window position.
             UiScaler.Attach(this);
             RestoreWindowPosition();
+            ApplyFront();
 
             foreach (string file in files)
                 if (File.Exists(file)) Open(file);
@@ -133,16 +123,22 @@ namespace INVedit
             try
             {
                 Settings current = Settings.Current;
-                using (SettingsForm form = new SettingsForm(current.FontSize, current.UiScalePercent))
+                using (SettingsForm form = new SettingsForm(current))
                 {
                     if (form.ShowDialog(this) != DialogResult.OK) return;
-                    current.FontSize = form.FontSize;
-                    current.UiScalePercent = form.UiScalePercent;
+                    form.ApplyTo(current);
                 }
                 if (!current.Save()) Diagnostics.ShowError("Could not save the settings.", current.LastSaveError);
                 UiScaler.ApplyAll();
+                ApplyFront();
             }
             catch (Exception ex) { Diagnostics.ShowError("Could not change the settings.", ex); }
+        }
+
+        /// <summary>Applies the 'Keep INVedit in front of other programs' setting to the main window and the open editor windows.</summary>
+        void ApplyFront()
+        {
+            FrontLogic.Apply(this, Settings.Current.KeepInFront, enchantForm, editForm, itemDataForm);
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e)
@@ -191,12 +187,12 @@ namespace INVedit
             catch (Exception ex) { Diagnostics.ShowError("Could not complete the operation.", ex); }
         }
 
-        void Save(Page page, string file)
+        void Save(Page page, string file, bool confirmed = false)
         {
             try
             {
                 FileInfo info = new FileInfo(file);
-                if (info.Exists && page.file != info.FullName)
+                if (info.Exists && page.file != info.FullName && !confirmed)
                 {
                     string str;
                     if (info.Name == "level.dat")
@@ -373,10 +369,13 @@ namespace INVedit
 
         void BtnSaveClick(object sender, EventArgs e)
         {
+            // Plain Save / Save As writes .inv files only. Worlds are saved from the drop-down (Save to world).
             Page page = (Page)tabControl.SelectedTab;
-            saveFileDialog.FileName = page.file;
+            saveFileDialog.FileName = SaveLogic.SuggestInvName(page.file, page.Text);
+            if (SaveLogic.IsInvFile(page.file))
+                saveFileDialog.InitialDirectory = Path.GetDirectoryName(page.file);
             if (saveFileDialog.ShowDialog() == DialogResult.OK)
-                Save(page, saveFileDialog.FileName);
+                Save(page, SaveLogic.EnsureInvExtension(saveFileDialog.FileName));
         }
 
         void BtnReloadClick(object sender, EventArgs e)
@@ -428,6 +427,7 @@ namespace INVedit
             };
             if (tabControl.SelectedTab != null)
                 enchantForm.Update(((Page)tabControl.SelectedTab).selected);
+            enchantForm.TopMost = TopMost;
             enchantForm.Show(this);
         }
 
@@ -442,6 +442,7 @@ namespace INVedit
             };
             if (tabControl.SelectedTab != null)
                 editForm.Update(((Page)tabControl.SelectedTab).selected);
+            editForm.TopMost = TopMost;
             editForm.Show(this);
         }
 
@@ -456,6 +457,7 @@ namespace INVedit
             };
             if (tabControl.SelectedTab != null)
                 itemDataForm.Update(((Page)tabControl.SelectedTab).selected);
+            itemDataForm.TopMost = TopMost;
             itemDataForm.Show(this);
         }
 
@@ -482,7 +484,11 @@ namespace INVedit
 
         void BtnAboutClick(object sender, EventArgs e)
         {
-            new AboutForm().ShowDialog();
+            using (AboutForm about = new AboutForm())
+            {
+                about.TopMost = TopMost;
+                about.ShowDialog(this);
+            }
         }
 
         void MainFormFormClosing(object sender, FormClosingEventArgs e)
@@ -532,49 +538,82 @@ namespace INVedit
 
         }
 
+        static readonly object SaveToFileTag = new object();
+
+        /// <summary>Fills a drop-down with one entry per world, or a disabled message when there are none.</summary>
+        void FillWorldItems(ToolStripSplitButton button, string prefix)
+        {
+            button.DropDownItems.Clear();
+            string folder = WorldsLogic.Resolve(Settings.Current.WorldsFolder);
+            List<WorldEntry> worlds = WorldsLogic.FindWorlds(folder);
+            if (worlds.Count == 0)
+            {
+                ToolStripItem none = button.DropDownItems.Add(WorldsLogic.EmptyMessage(folder));
+                none.Enabled = false;
+                return;
+            }
+            ResourceManager manager = new ResourceManager("INVedit.Resources", GetType().Assembly);
+            Image world = (Image)manager.GetObject("world");
+            foreach (WorldEntry entry in worlds)
+            {
+                ToolStripItem item = button.DropDownItems.Add(prefix + "\u201E" + entry.Name + "\u201C", world);
+                item.Tag = entry.LevelDat;
+            }
+        }
+
         void BtnOpenDropDownOpening(object sender, EventArgs e)
         {
-            btnOpen.DropDownItems.Clear();
-            ResourceManager resources = new ResourceManager("INVedit.Resources", GetType().Assembly);
-            Image world = (Image)resources.GetObject("world");
-            DirectoryInfo dirs = new DirectoryInfo(appdata + "/saves");
-            if (dirs.Exists) foreach (DirectoryInfo dir in dirs.GetDirectories())
-                {
-                    if (dir.GetFiles("level.dat").Length > 0)
-                    {
-                        ToolStripItem item = btnOpen.DropDownItems.Add("Open from „" + dir.Name + "“", world);
-                        item.Tag = dir.FullName + "/level.dat";
-                    }
-                }
+            FillWorldItems(btnOpen, "Open from ");
         }
 
         void BtnOpenDropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
         {
-            Open((string)e.ClickedItem.Tag);
+            string file = e.ClickedItem.Tag as string;
+            if (file != null) Open(file);
         }
 
         void BtnSaveDropDownOpening(object sender, EventArgs e)
         {
-            btnSave.DropDownItems.Clear();
-            ResourceManager resources = new ResourceManager("INVedit.Resources", GetType().Assembly);
-            Image world = (Image)resources.GetObject("world");
-            DirectoryInfo dirs = new DirectoryInfo(appdata + "/saves");
-            if (dirs.Exists) foreach (DirectoryInfo dir in dirs.GetDirectories())
-                {
-                    if (dir.GetFiles("level.dat").Length > 0)
-                    {
-                        ToolStripItem item = btnSave.DropDownItems.Add("Save to „" + dir.Name + "“", world);
-                        item.Tag = dir.FullName + "/level.dat";
-                    }
-                }
+            FillWorldItems(btnSave, "Save to ");
+            btnSave.DropDownItems.Add(new ToolStripSeparator());
+            ToolStripItem other = btnSave.DropDownItems.Add("Save to a world file (level.dat / playerdata)...");
+            other.Tag = SaveToFileTag;
         }
 
         void BtnSaveDropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
         {
             Page page = (Page)tabControl.SelectedTab;
-            Save(page, (string)e.ClickedItem.Tag);
+            if (page == null) return;
+            string file = e.ClickedItem.Tag as string;
+            if (e.ClickedItem.Tag == SaveToFileTag)
+            {
+                using (OpenFileDialog dialog = new OpenFileDialog())
+                {
+                    dialog.Title = "Save to a world file";
+                    dialog.Filter = "Minecraft files (*.dat)|*.dat";
+                    dialog.CheckFileExists = true;
+                    if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                    file = dialog.FileName;
+                }
+            }
+            if (file == null) return;
+            SaveToWorld(page, file);
         }
 
+        /// <summary>Overwrites an EXISTING world file after a clear confirmation; Save makes the .backup copy first.</summary>
+        void SaveToWorld(Page page, string file)
+        {
+            if (!SaveLogic.IsDatFile(file) || !File.Exists(file))
+            {
+                MessageBox.Show("Select an existing Minecraft .dat file. INVedit cannot create a new one.", "Save to world",
+                                MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+            DialogResult result = MessageBox.Show(SaveLogic.ConfirmText(file), "Save to world",
+                                                  MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (result != DialogResult.Yes) return;
+            Save(page, file, true);
+        }
         void BtnUpdateClick(object sender, EventArgs e)
         {
             switch (btnUpdate.Text)

@@ -75,7 +75,7 @@ namespace INVedit.Tests
 				ItemSlot slot = TestData.Slot(276, "ench", ench);
 				form.Update(slot);
 				var list = TestData.Find<ListView>(form, "boxEnchantments");
-				Assert.Equal(1, list.Items.Count);
+				Assert.Single(list.Items);
 				Assert.Equal("Sharpness", list.Items[0].SubItems[0].Text);
 				Assert.Equal("3", list.Items[0].SubItems[1].Text);
 			}

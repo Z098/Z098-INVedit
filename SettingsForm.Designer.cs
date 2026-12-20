@@ -22,6 +22,10 @@ namespace INVedit
             this.boxFontSize = new System.Windows.Forms.NumericUpDown();
             this.labelScale = new System.Windows.Forms.Label();
             this.boxScale = new System.Windows.Forms.ComboBox();
+            this.checkFront = new System.Windows.Forms.CheckBox();
+            this.labelFolder = new System.Windows.Forms.Label();
+            this.boxFolder = new System.Windows.Forms.TextBox();
+            this.btnBrowse = new System.Windows.Forms.Button();
             this.labelLimit = new System.Windows.Forms.Label();
             this.buttons = new System.Windows.Forms.FlowLayoutPanel();
             this.btnCancel = new System.Windows.Forms.Button();
@@ -36,19 +40,26 @@ namespace INVedit
             //
             this.table.AutoSize = true;
             this.table.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-            this.table.ColumnCount = 2;
+            this.table.ColumnCount = 3;
+            this.table.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
             this.table.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
             this.table.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
             this.table.Controls.Add(this.labelFont, 0, 0);
             this.table.Controls.Add(this.boxFontSize, 1, 0);
             this.table.Controls.Add(this.labelScale, 0, 1);
             this.table.Controls.Add(this.boxScale, 1, 1);
-            this.table.Controls.Add(this.labelLimit, 0, 2);
-            this.table.Controls.Add(this.buttons, 0, 3);
+            this.table.Controls.Add(this.checkFront, 0, 2);
+            this.table.Controls.Add(this.labelFolder, 0, 3);
+            this.table.Controls.Add(this.boxFolder, 1, 3);
+            this.table.Controls.Add(this.btnBrowse, 2, 3);
+            this.table.Controls.Add(this.labelLimit, 0, 4);
+            this.table.Controls.Add(this.buttons, 0, 5);
             this.table.Dock = System.Windows.Forms.DockStyle.Fill;
             this.table.Location = new System.Drawing.Point(12, 12);
             this.table.Name = "table";
-            this.table.RowCount = 4;
+            this.table.RowCount = 6;
+            this.table.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            this.table.RowStyles.Add(new System.Windows.Forms.RowStyle());
             this.table.RowStyles.Add(new System.Windows.Forms.RowStyle());
             this.table.RowStyles.Add(new System.Windows.Forms.RowStyle());
             this.table.RowStyles.Add(new System.Windows.Forms.RowStyle());
@@ -73,6 +84,7 @@ namespace INVedit
             this.boxFontSize.Minimum = new decimal(new int[] { 8, 0, 0, 0 });
             this.boxFontSize.Name = "boxFontSize";
             this.boxFontSize.TabIndex = 1;
+            this.table.SetColumnSpan(this.boxFontSize, 2);
             this.boxFontSize.TextAlign = System.Windows.Forms.HorizontalAlignment.Right;
             this.boxFontSize.Value = new decimal(new int[] { 12, 0, 0, 0 });
             //
@@ -93,21 +105,60 @@ namespace INVedit
             this.boxScale.Margin = new System.Windows.Forms.Padding(3, 6, 3, 6);
             this.boxScale.Name = "boxScale";
             this.boxScale.TabIndex = 3;
+            this.table.SetColumnSpan(this.boxScale, 2);
+            //
+            // checkFront
+            //
+            this.checkFront.AutoSize = true;
+            this.table.SetColumnSpan(this.checkFront, 3);
+            this.checkFront.Margin = new System.Windows.Forms.Padding(3, 6, 3, 6);
+            this.checkFront.Name = "checkFront";
+            this.checkFront.TabIndex = 4;
+            this.checkFront.Text = "Keep INVedit in front of other programs";
+            this.checkFront.UseVisualStyleBackColor = true;
+            //
+            // labelFolder
+            //
+            this.labelFolder.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            this.labelFolder.AutoSize = true;
+            this.labelFolder.Margin = new System.Windows.Forms.Padding(3, 6, 12, 6);
+            this.labelFolder.Name = "labelFolder";
+            this.labelFolder.TabIndex = 5;
+            this.labelFolder.Text = "Worlds folder:";
+            //
+            // boxFolder
+            //
+            this.boxFolder.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
+            this.boxFolder.Margin = new System.Windows.Forms.Padding(3, 6, 3, 6);
+            this.boxFolder.Name = "boxFolder";
+            this.boxFolder.TabIndex = 6;
+            //
+            // btnBrowse
+            //
+            this.btnBrowse.AutoSize = true;
+            this.btnBrowse.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
+            this.btnBrowse.Margin = new System.Windows.Forms.Padding(3, 4, 3, 4);
+            this.btnBrowse.Name = "btnBrowse";
+            this.btnBrowse.Padding = new System.Windows.Forms.Padding(8, 2, 8, 2);
+            this.btnBrowse.TabIndex = 7;
+            this.btnBrowse.Text = "Browse...";
+            this.btnBrowse.UseVisualStyleBackColor = true;
+            this.btnBrowse.Click += new System.EventHandler(this.BtnBrowseClick);
             //
             // labelLimit
             //
             this.labelLimit.AutoSize = true;
-            this.table.SetColumnSpan(this.labelLimit, 2);
+            this.table.SetColumnSpan(this.labelLimit, 3);
             this.labelLimit.Margin = new System.Windows.Forms.Padding(3, 6, 3, 0);
             this.labelLimit.Name = "labelLimit";
-            this.labelLimit.TabIndex = 4;
+            this.labelLimit.TabIndex = 8;
             this.labelLimit.Visible = false;
             //
             // buttons
             //
             this.buttons.AutoSize = true;
             this.buttons.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-            this.table.SetColumnSpan(this.buttons, 2);
+            this.table.SetColumnSpan(this.buttons, 3);
             this.buttons.Controls.Add(this.btnCancel);
             this.buttons.Controls.Add(this.btnOk);
             this.buttons.Controls.Add(this.btnReset);
@@ -115,7 +166,7 @@ namespace INVedit
             this.buttons.FlowDirection = System.Windows.Forms.FlowDirection.RightToLeft;
             this.buttons.Margin = new System.Windows.Forms.Padding(0, 12, 0, 0);
             this.buttons.Name = "buttons";
-            this.buttons.TabIndex = 5;
+            this.buttons.TabIndex = 9;
             //
             // btnCancel
             //
@@ -184,6 +235,10 @@ namespace INVedit
         private System.Windows.Forms.Label labelScale;
         private System.Windows.Forms.ComboBox boxScale;
         private System.Windows.Forms.Label labelLimit;
+        private System.Windows.Forms.CheckBox checkFront;
+        private System.Windows.Forms.Label labelFolder;
+        private System.Windows.Forms.TextBox boxFolder;
+        private System.Windows.Forms.Button btnBrowse;
         private System.Windows.Forms.FlowLayoutPanel buttons;
         private System.Windows.Forms.Button btnCancel;
         private System.Windows.Forms.Button btnOk;

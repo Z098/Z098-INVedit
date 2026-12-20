@@ -18,6 +18,7 @@ namespace INVedit
 
         int fontSize = ScaleCalculator.DefaultFontSize;
         int uiScalePercent = ScaleCalculator.DefaultScalePercent;
+        string worldsFolder = "";
 
         /// <summary>Location of the settings file. Overridable for tests; null restores the default.</summary>
         public static string FilePath
@@ -62,6 +63,19 @@ namespace INVedit
             set { uiScalePercent = ScaleCalculator.SnapPreset(value); }
         }
 
+        /// <summary>Keep INVedit (and its editor windows) in front of other programs. Default off.</summary>
+        public bool KeepInFront { get; set; }
+
+        /// <summary>
+        /// Worlds folder for the Open/Save drop-downs. Empty means the default Minecraft saves folder,
+        /// resolved at run time (see <see cref="WorldsLogic.Resolve"/>), so no user name is ever stored.
+        /// </summary>
+        public string WorldsFolder
+        {
+            get { return worldsFolder; }
+            set { worldsFolder = WorldsLogic.IsValidPathText(value) ? (value ?? "").Trim() : ""; }
+        }
+
         public bool HasWindow { get; private set; }
         public int WindowX { get; private set; }
         public int WindowY { get; private set; }
@@ -78,11 +92,13 @@ namespace INVedit
         {
             FontSize = ScaleCalculator.DefaultFontSize;
             UiScalePercent = ScaleCalculator.DefaultScalePercent;
+            KeepInFront = false;
+            WorldsFolder = "";
         }
 
         public Settings Clone()
         {
-            Settings copy = new Settings { FontSize = FontSize, UiScalePercent = UiScalePercent };
+            Settings copy = new Settings { FontSize = FontSize, UiScalePercent = UiScalePercent, KeepInFront = KeepInFront, WorldsFolder = WorldsFolder };
             if (HasWindow) copy.SetWindow(WindowX, WindowY, WindowWidth, WindowHeight);
             return copy;
         }
@@ -130,6 +146,14 @@ namespace INVedit
                     {
                         case "fontsize": if (ok) s.FontSize = n; else ++bad; break;
                         case "uiscalepercent": if (ok) s.UiScalePercent = n; else ++bad; break;
+                        case "keepinfront":
+                            if (value.Equals("true", StringComparison.OrdinalIgnoreCase) || value == "1") s.KeepInFront = true;
+                            else if (value.Equals("false", StringComparison.OrdinalIgnoreCase) || value == "0") s.KeepInFront = false;
+                            else ++bad;
+                            break;
+                        case "worldsfolder":
+                            if (WorldsLogic.IsValidPathText(value)) s.WorldsFolder = value; else ++bad;
+                            break;
                         case "windowx": if (ok) { wx = n; hasX = true; } else ++bad; break;
                         case "windowy": if (ok) { wy = n; hasY = true; } else ++bad; break;
                         case "windowwidth": if (ok) { ww = n; hasW = true; } else ++bad; break;
@@ -153,6 +177,8 @@ namespace INVedit
             StringBuilder sb = new StringBuilder();
             sb.AppendLine("FontSize=" + FontSize.ToString(CultureInfo.InvariantCulture));
             sb.AppendLine("UiScalePercent=" + UiScalePercent.ToString(CultureInfo.InvariantCulture));
+            sb.AppendLine("KeepInFront=" + (KeepInFront ? "true" : "false"));
+            if (WorldsFolder.Length > 0) sb.AppendLine("WorldsFolder=" + WorldsFolder);
             if (HasWindow)
             {
                 sb.AppendLine("WindowX=" + WindowX.ToString(CultureInfo.InvariantCulture));

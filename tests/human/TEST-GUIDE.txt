@@ -1,233 +1,224 @@
 INVEDIT HUMAN TEST GUIDE
-CURRENT TEST: UI SCALING (FONT SIZE AND SCALE PRESETS)
+CURRENT TEST: VERSION 1.1.0 - COUNT FONT, STAY IN FRONT, WORLDS FOLDER, SAVE TO WORLD, EDITOR FIXES
 ================================================================================
 This single guide is rewritten for whatever is being tested now. Older guides
-are not kept; they live in git history.
+(including the UI scaling guide) are not kept; they live in git history.
 
-Date: 2026-12-20
-Feature: "Settings" button on the main toolbar (font size and UI scale)
-Time needed: about 30 minutes
+Version: 1.1.0 (in development)
+Time needed: about 40 minutes
 
 HOW TO USE THIS GUIDE
 ---------------------
-Do the steps in order. Each step has small numbered actions (a, b, c...).
-Do one action at a time. After the last action, compare the screen with
-"EXPECT". Write Pass, Fail or Skipped in the RESULTS table at the end.
-If a step fails, write what you saw in Notes and carry on to the next step.
+Do the steps in order. Each step has small lettered actions (a, b, c...).
+Do ONE action at a time. After the last action of a step, compare the screen
+with the EXPECT line. Write Pass, Fail or Skipped in the RESULTS table at the
+end. If a step fails, write what you saw in Notes and carry on.
 
 
 WHAT YOU NEED
 -------------
  1. INVedit built here:
       F:\Projects\vs2026\Z098-INVedit\bin\Debug\net481\INVedit.exe
-    items.txt and the include folder must be beside it.
     If the exe is missing, open a terminal in F:\Projects\vs2026\Z098-INVedit
     and type:   dotnet build INVedit.sln
- 2. Notepad and File Explorer.
- 3. A COPY of a test .inv file or level.dat. Never use a world you care about.
- 4. The settings file:  %APPDATA%\INVedit\settings.ini
-    (paste that into the File Explrer address bar). It is created the first
-    time you click OK in the Settings window.
+ 2. Your Minecraft 1.7.10 test world. Use the 1.7.10 world for ALL of these
+    tests. Later versions are not supported yet.
+ 3. File Explorer and Notepad.
+ 4. Another program window to put behind INVedit (for example Notepad).
+ 5. The settings file:  %APPDATA%\INVedit\settings.ini
 
-
-PART A: FONT SIZE
-=================
 
 STEP 1  Setup (not a test, not in the results table)
-  a. Close INVedit if it is open.
-  b. Delete %APPDATA%\INVedit\settings.ini if it exists.
-  c. Start INVedit.exe.
-  d. Open your copy of the test .inv or level.dat so a tab with slots shows.
-  EXPECT: the program opens at the defaults (font 12, scale 100 percent) and
-          the file shows its slots.
-
-STEP 2  Open the Settings window
-  a. Click the toolbar button "Settings" (right side of the toolbar).
-  EXPECT: a small Settings window opens. It has a font size box showing 12, a
-          scale drop-down showing 100, a "Reset to defaults" button, OK and
-          Cancel. All text is readable and nothing is cut off.
-  b. Click Cancel to close it.
-
-STEP 3  Font size 16
-  a. Click Settings. Type 16 in the font size box. Click OK.
-  b. Look at the main window and the tab.
-  c. Click a slot that holds an item. If every slot is empty, pick an item
-     from the list on the right and add it to a slot, then click that slot.
-  d. Click the toolbar button "Item Editor". Look at it. Close it.
-  e. Click "Enchantment Editor". Look at it. Close it.
-  f. Click "Book Editor". It needs a written book in the selected slot.
-     No book? Skip this action and write "no book" in Notes.
-  g. Click "About". Look at it. Close it.
-  EXPECT: text in every window is larger than at 12. Windows grow so no text
-          is clipped, overlapped or hidden behind another control. In the
-          Enchantment Editor the "Name" and "Level" column headings and all
-          entries are fully visible.
-
-STEP 4  Font size 24 and the limits
-  a. Click Settings. Type 24 in the font size box. Click OK.
-  b. Repeat actions d to g of step 3 (open each editor and About).
-  c. Click Settings. Type 40 in the font size box. Click OK or press Tab.
-  d. Click Settings again and read the font size box.
-  e. Type 3 in the font size box. Click OK or press Tab. Read the box again.
-  EXPECT: at 24 the text is larger again, nothing clipped or overlapping, and
-          the main window stays on the screen. If your screen is too small,
-          Settings shows a note saying how much of the requested size was
-          applied; text and layout shrink together (that is correct).
-          Typing 40 ends up as 32. Typing 3 ends up as 8.
-
-
-PART B: SCALE PRESETS
-=====================
-
-STEP 5  Walk through the presets
-  a. Click Settings. Set the font size to 12. Click OK.
-  b. Click Settings. Choose 125 in the scale drop-down. Click OK. Look at the
-     main window.
-  c. Repeat b for 150, then 200, then 250, then 300.
-  d. Click Settings. Choose 100. Click OK. Look at the main window.
-  e. Click Settings. Click OK again with 100 unchanged. Look at the window.
-  EXPECT: text grows with each preset (12 pt at 100, 15 at 125, 18 at 150,
-          24 at 200, 30 at 250, 36 at 300). Slots, toolbar buttons, icons
-          and tab headers grow in step with it.
-          The main window cannot be larger than the screen. On a 1920x1080
-          screen the biggest presets (about 250 and 300) may look the same
-          as each other. That is correct; Settings then shows a note with
-          the percent applied.
-          FAIL only if 125, 150 or 200 do not get larger, or anything is
-          clipped or overlapping.
-          Choosing 100 returns to exactly the starting size. Clicking OK
-          again with the same value must NOT make the window grow.
-
-STEP 6  Sharp item images and text
-  a. Click Settings. Choose 200. Click OK.
-  b. Look closely at several item images in the slots.
-  c. Look closely at the item group buttons and the toolbar icons.
-  d. Look at the count numbers on stacked items.
-  e. Look at the durability bar under a damaged tool (if you have one).
-  f. Look at the selected-slot outline, and an enchanted item if you have one.
-  g. Repeat a quick look at 125 and at 300.
-  EXPECT: item images are sharp, blocky pixel art with hard edges, NOT blurry
-          or smooth. Count numbers are larger and readable. The durability
-          bar is larger and drawn cleanly. The selection outline and the
-          enchanted-item shine scale with the slot.
-
-STEP 7  Extreme combination
-  a. Click Settings. Set the font size to 32 and the scale to 300. Click OK.
-  b. Click Settings. Read the note and check OK and Cancel can be clicked.
-  c. Click Cancel.
-  d. Select an item. Click "Enchantment Editor". Look at it. Close it.
-  e. Click Settings. Set the font size to 12 and the scale to 100. Click OK.
-  EXPECT: the program does not crash and no window runs off the screen. The
-          main window is limited to the screen, so the layout may be smaller
-          than requested and Settings shows a note saying so. No text is
-          cut off in Settings; OK and Cancel can both be reached. In the
-          Enchantment Editor the "Name" and "Level" columns are not clipped.
-
-
-PART C: EDITING AT A LARGE SCALE
-================================
-
-STEP 8  Drag and drop
-  a. Click Settings. Set the font size to 12 and the scale to 200. Click OK.
-  b. Drag an item from one slot to a different slot. Release the mouse.
-  c. Drag an item onto the delete slot. Release the mouse.
-  EXPECT: the drag starts from the slot you grabbed and drops into the slot
-          under the pointer (not one slot off). The delete slot removes the
-          item. The items you see afterwards match what you did.
-
-STEP 9  Open and save a copy
-  a. Keep the scale at 200 percent.
-  b. In your test copy of the .inv or level.dat, change one item (for
-     example change a count).
-  c. Click Save. In the Save window type a NEW file name ending in .inv
-     (for example scaletest.inv) and click Save.
-     Note: INVedit cannot create a new .dat file. Always use a new .inv name,
-     even if you opened a level.dat or playerdata .dat.
-  d. Close that tab.
-  e. Open scaletest.inv.
-  EXPECT: no error dialog. scaletest.inv opens and shows your change.
-          The original test file is untouched.
-
-
-PART D: THE SETTINGS FILE
-=========================
-
-STEP 10  Settings persist
-  a. Click Settings. Set font size 16 and scale 150. Click OK.
-  b. Move the main window to a different place on the screen.
-  c. Close INVedit completely.
-  d. Open %APPDATA%\INVedit\settings.ini in Notepad. Read it. Close Notepad.
-  e. Start INVedit.exe again.
-  f. Click Settings. Read the font size and scale. Click Cancel.
-  EXPECT: settings.ini has the lines FontSize=16 and UiScalePercent=150 (and
-          window position and size lines). INVedit opens at font 16 and 150
-          percent, Settings shows 16 and 150, and the window opens on the
-          screen where you left it. Only the position is restored; the size
-          follows the font size and scale.
-
-STEP 11  Cancel does not change anything
-  a. Note how the program looks now. Note the contents of settings.ini.
-  b. Click Settings. Change the font size and the scale. Do NOT click OK.
-  c. Click Cancel.
-  EXPECT: the program looks exactly as before and settings.ini is unchanged.
-
-STEP 12  Reset to defaults
-  a. Click Settings. Click "Reset to defaults".
-  b. Read the font size box and the scale drop-down.
-  c. Click OK.
-  d. Open settings.ini in Notepad and read it. Close Notepad.
-  EXPECT: after Reset the font size box shows 12 and the scale shows 100.
-          After OK the program returns to the default look and settings.ini
-          shows FontSize=12 and UiScalePercent=100.
-
-STEP 13  Missing settings file
   a. Close INVedit.
-  b. Delete %APPDATA%\INVedit\settings.ini.
-  c. Start INVedit.exe.
-  EXPECT: the program starts normally at font 12 and 100 percent, with no
-          error dialog.
-
-STEP 14  Corrupt settings file
-  a. Close INVedit.
-  b. Open settings.ini in Notepad. Delete everything and type these lines:
-         hello there
-         FontSize=banana
-         UiScalePercent=-5
-     Save and close Notepad.
-  c. Start INVedit.exe. Click Settings and read the values. Click Cancel.
-  d. Close INVedit.
-  e. Open settings.ini again. Replace everything with the single line:
-         FontSize=500
-     Save and close Notepad.
-  f. Start INVedit.exe. Click Settings and read the font size. Click Cancel.
-  g. Close INVedit. Delete settings.ini.
-  EXPECT: no crash and no crash dialog. After c the values are the defaults
-          (12 and 100). After f the font size is 32 (the largest allowed).
-          The log file (see the diagnostics guide in git history, or look in
-          %LOCALAPPDATA%\INVedit\logs) has a warning about the invalid
-          settings file.
+  b. In File Explorer make a new empty folder, for example Desktop\TestSaves.
+  c. Copy your 1.7.10 test world folder INTO TestSaves
+     (so TestSaves\<WorldName>\level.dat exists).
+  d. Delete %APPDATA%\INVedit\settings.ini if it exists.
+  e. Start INVedit.exe and open the copy of the world's level.dat with the
+     Open button (a tab with slots shows).
+  f. Put some stacked items in the slots (for example 20 of something and 64
+     of something) using the item list on the right.
+  EXPECT: INVedit shows the inventory, with item counts at the bottom right of
+          the stacked slots.
 
 
-RESULTS
-=======
-Write Pass, Fail or Skipped for each step, and notes for any Fail. Then tell
-Claude the results (or just the failing step numbers) so they can be fixed
-and re-tested.
+STEP 2  Item count font at 100 percent
+  a. Look at the count numbers on the stacked slots.
+  EXPECT: the numbers are bold, clean white text with a dark outline, in the
+          bottom right corner of the slot, not cut off, and easy to read.
 
-  Step  What it checks                                  Result    Notes
-  ----  ----------------------------------------------  --------  -----
-   2    Settings window opens, readable                 ________  _____
-   3    Font 16 on all windows, no clipping             ________  _____
-   4    Font 24 and limits 8 to 32                      ________  _____
-   5    Each preset scales the layout, no compounding   ________  _____
-   6    Sharp item images, count text, durability bar   ________  _____
-   7    Font 32 at 300 percent fits and works           ________  _____
-   8    Drag and drop between slots and onto delete     ________  _____
-   9    Open and save a copy at 200 percent             ________  _____
-  10    Settings persist after restart                  ________  _____
-  11    Cancel changes nothing                          ________  _____
-  12    Reset to defaults                               ________  _____
-  13    Missing settings.ini gives defaults             ________  _____
-  14    Corrupt settings.ini does not crash             ________  _____
 
-Tester and date: ____________________
+STEP 3  Item count font at 125 percent
+  a. Click Settings. Set UI scale to 125%. Click OK.
+  b. Look at the count numbers.
+  EXPECT: the numbers grew with the slots, the outline has the same even
+          thickness on all sides, and the text is sharp (not blurry).
+
+
+STEP 4  Item count font at 200 percent
+  a. Click Settings. Set UI scale to 200%. Click OK.
+  b. Look at the count numbers.
+  EXPECT: same as step 3: bigger, even outline, sharp, inside the slot.
+
+
+STEP 5  Item count font at 300 percent
+  a. Click Settings. Set UI scale to 300%. Click OK.
+  b. Look at the count numbers.
+  c. Click Settings. Click "Reset to defaults". Click OK.
+  EXPECT: same as step 3 at 300 percent (the window may be limited by your
+          screen size; that is fine). After the reset the numbers are small
+          and clean again.
+
+
+STEP 6  Stay in front: option is off by default
+  a. Open Notepad. Click on Notepad so it is in front of INVedit.
+  EXPECT: Notepad covers INVedit (INVedit does NOT stay on top).
+  b. Click Settings.
+  EXPECT: the Settings window has a checkbox "Keep INVedit in front of other
+          programs" and it is NOT checked. Click Cancel.
+
+
+STEP 7  Stay in front: turn it on
+  a. Click Settings. Check "Keep INVedit in front of other programs". Click OK.
+  b. Click on Notepad, then drag Notepad over INVedit.
+  EXPECT: INVedit stays in front of Notepad.
+  c. Click the Enchantment Editor button.
+  EXPECT: the Enchantment Editor opens in front of the main window AND in
+          front of Notepad. Close it.
+  d. Click About.
+  EXPECT: About is in front of the main window and in front of Notepad.
+          Close it.
+
+
+STEP 8  Stay in front: Cancel and turn it off
+  a. Click Settings. Uncheck the box. Click Cancel.
+  EXPECT: INVedit still stays in front of Notepad (Cancel changed nothing).
+  b. Click Settings. Uncheck the box. Click OK.
+  c. Click on Notepad.
+  EXPECT: Notepad now covers INVedit again.
+  d. Open the Enchantment Editor.
+  EXPECT: it is still in front of the main window. Close it.
+
+
+STEP 9  Stay in front: Reset to defaults and restart
+  a. Click Settings. Check the box. Click OK.
+  b. Click Settings. Click "Reset to defaults".
+  EXPECT: the box becomes unchecked. Click OK.
+  c. Click Settings. Check the box. Click OK. Close INVedit. Start it again.
+  d. Click on Notepad.
+  EXPECT: INVedit stays in front (the setting was remembered).
+  e. Close INVedit. Open settings.ini in Notepad and change the line
+     KeepInFront=true to KeepInFront=banana. Save it. Start INVedit.
+  f. Click on Notepad.
+  EXPECT: Notepad covers INVedit (bad value = default off) and INVedit does
+          not crash.
+  g. Click Settings and uncheck the box if it is checked. Click OK.
+
+
+STEP 10  Worlds folder: empty-list message
+  a. Click Settings.
+  EXPECT: a "Worlds folder" box shows your Minecraft saves folder (normally
+          ...\AppData\Roaming\.minecraft\saves) and a Browse... button.
+          Click Cancel.
+  b. Click the small arrow next to the Open button.
+  EXPECT: either your worlds are listed, OR one greyed-out line says
+          "No worlds found in <folder>. Set the worlds folder in Settings."
+          (it is never an empty menu). Press Escape.
+  c. Click the small arrow next to the Save button.
+  EXPECT: the same list or message, then a line, then
+          "Save to a world file (level.dat / playerdata)...". Press Escape.
+
+
+STEP 11  Worlds folder: use your TestSaves folder
+  a. Click Settings. Click Browse... and choose the TestSaves folder you made
+     in step 1. Click OK in the folder window, then OK in Settings.
+  b. Click the small arrow next to Open.
+  EXPECT: one entry: Open from "<WorldName>". Click it.
+  EXPECT: the world opens in a new tab.
+  c. Close INVedit and start it again. Click Settings.
+  EXPECT: the Worlds folder box still shows TestSaves. Click Cancel.
+  d. Click Settings, click "Reset to defaults", click OK.
+  EXPECT: Open arrow no longer lists your TestSaves world (back to the
+          default saves folder or the "No worlds found" message).
+  e. Open %APPDATA%\INVedit\settings.ini in Notepad.
+  EXPECT: there is no WorldsFolder line (default folder is not stored).
+  f. Click Settings, set Worlds folder to TestSaves again, click OK.
+
+
+STEP 12  Plain Save writes .inv only
+  a. Open the TestSaves world's level.dat with the Open button (file dialog).
+  b. Click the main Save button (the big part, not the arrow).
+  EXPECT: a save dialog opens, offering a name ending in .inv (the world name),
+          and the file type is Inventory files (*.inv) only.
+  c. Save it to the Desktop as test1.inv.
+  EXPECT: test1.inv exists on the Desktop. level.dat was not changed. The tab
+          is now named test1.inv.
+  d. Click Save again and type the name  newworld.dat  . Click Save.
+  EXPECT: the file saved is newworld.inv (never a new .dat file).
+
+
+STEP 13  Save to world, with backup
+  a. Click the small arrow next to Save.
+  EXPECT: entry Save to "<WorldName>" (from TestSaves), a line, and
+          "Save to a world file (level.dat / playerdata)...".
+  b. Click Save to "<WorldName>".
+  EXPECT: a question: "This overwrites <WorldName>. A .backup copy is made
+          first. Continue?"
+  c. Click No.
+  EXPECT: nothing is saved, no .backup file appears.
+  d. Click the arrow, Save to "<WorldName>" again, then Yes.
+  EXPECT: saved with no error. In File Explorer, TestSaves\<WorldName> now has
+          level.dat.backup next to level.dat.
+  e. Click the arrow, then "Save to a world file (level.dat / playerdata)...".
+  EXPECT: an Open file window for .dat files appears. Choose the TestSaves
+          level.dat.
+  f. Click Yes on the question.
+  EXPECT: saved with no error and level.dat.backup is replaced.
+
+
+STEP 14  Enchantment Editor shows names (1.7 item)
+  a. Add a diamond sword to a slot and click that slot.
+  b. Click Enchantment Editor. Do NOT touch any "unsafe" checkbox.
+  EXPECT: the list of enchantments (for example Sharpness, Unbreaking) is
+          already filled in with names.
+  c. Pick Sharpness and add it at level 3.
+  EXPECT: the sword shows the enchanted shine and the list shows
+          "Sharpness" with 3. Close the editor.
+
+
+STEP 15  Book editor: Signed checkbox
+  a. Add a Book and Quill (or a written book) to a slot and click that slot.
+  b. Click Book Editor.
+  EXPECT: Signed is a normal checkbox that clearly shows checked/unchecked.
+  c. Check Signed.
+  EXPECT: Title and Author are enabled (not grey) and you can type in them.
+  d. Type Title "Test" and Author "Me".
+  e. Uncheck Signed.
+  EXPECT: Title and Author stay visible but greyed, with the text kept.
+  f. Check Signed again.
+  EXPECT: Title and Author become editable again and still show Test and Me.
+  g. Close the Book Editor.
+
+
+RESULTS TABLE
+=============
+Write Pass, Fail or Skipped. Step 1 is setup and is not listed.
+
+Step  What                                    Result   Notes
+----  --------------------------------------  -------  --------------------
+2     Count font 100 percent
+3     Count font 125 percent
+4     Count font 200 percent
+5     Count font 300 percent, reset
+6     Stay in front off by default
+7     Stay in front on (editors, About)
+8     Stay in front Cancel and off
+9     Stay in front reset/restart/bad value
+10    Worlds folder shown, empty message
+11    Worlds folder TestSaves, remembered
+12    Plain Save writes .inv only
+13    Save to world, confirm, backup
+14    Enchantment Editor shows names
+15    Book editor Signed checkbox
+
+When done, tell Claude the results (or paste the table).

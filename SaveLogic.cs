@@ -1,0 +1,72 @@
+using System;
+using System.IO;
+
+namespace INVedit
+{
+    /// <summary>Pure logic for plain Save (.inv only) and Save to world (existing .dat).</summary>
+    public static class SaveLogic
+    {
+        public static bool IsInvFile(string path)
+        {
+            return path != null && string.Equals(Path.GetExtension(path), ".inv", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsDatFile(string path)
+        {
+            return path != null && string.Equals(Path.GetExtension(path), ".dat", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// The file name Save As proposes: the open .inv name, or an .inv name derived from a .dat
+        /// (a world's level.dat gives the world folder name), or "unnamed.inv".
+        /// </summary>
+        public static string SuggestInvName(string openFile, string tabText)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(openFile))
+                {
+                    string t = tabText;
+                    if (string.IsNullOrWhiteSpace(t) || t.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return "unnamed.inv";
+                    return IsInvFile(t) ? t : Path.ChangeExtension(t, ".inv");
+                }
+                if (IsInvFile(openFile)) return Path.GetFileName(openFile);
+                string name = Path.GetFileName(openFile);
+                if (string.Equals(name, "level.dat", StringComparison.OrdinalIgnoreCase))
+                {
+                    string world = Path.GetFileName(Path.GetDirectoryName(openFile) ?? "");
+                    if (!string.IsNullOrEmpty(world)) return world + ".inv";
+                    return "unnamed.inv";
+                }
+                return Path.GetFileNameWithoutExtension(openFile) + ".inv";
+            }
+            catch (Exception) { return "unnamed.inv"; }
+        }
+
+        /// <summary>Plain Save only writes .inv: a missing or .dat extension becomes .inv, so no new .dat is ever created.</summary>
+        public static string EnsureInvExtension(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return path;
+            if (IsInvFile(path)) return path;
+            if (IsDatFile(path) || string.IsNullOrEmpty(Path.GetExtension(path))) return Path.ChangeExtension(path, ".inv");
+            return path + ".inv";
+        }
+
+        /// <summary>The name shown to the user for a world file: the world folder for level.dat, else the file name.</summary>
+        public static string DisplayName(string datPath)
+        {
+            string name = Path.GetFileName(datPath);
+            if (string.Equals(name, "level.dat", StringComparison.OrdinalIgnoreCase))
+            {
+                string world = Path.GetFileName(Path.GetDirectoryName(datPath) ?? "");
+                if (!string.IsNullOrEmpty(world)) return world;
+            }
+            return name;
+        }
+
+        public static string ConfirmText(string datPath)
+        {
+            return "This overwrites " + DisplayName(datPath) + ". A .backup copy is made first. Continue?";
+        }
+    }
+}
