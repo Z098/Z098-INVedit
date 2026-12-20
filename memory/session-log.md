@@ -262,3 +262,13 @@
   Assert-NoExistingRelease now throws when -Sha is given without -Repo.
 - M1: 8 new wiring self-tests (mock gh, temp repo): ancestor reuse sequence, no-move case,
   non-ancestor and published refusals, new-draft path, -Repo throw, release.ps1 static check.
+
+## 2026-12-20 - draft upload fix (live "release not found")
+- `gh release upload v1.1.0` cannot find a DRAFT; gh looks drafts up by the untagged-<hex> name
+  in html_url. `gh release view untagged-... --json databaseId` (read-only) finds draft
+  489985834, so upload (same lookup) takes that name.
+- ReleaseLib.ps1: Get-DraftUploadTag (draft=true, tag v<ver>, url segment untagged-hex or v<ver>),
+  Assert-DraftAssets (GET by id after uploads: still draft, all asset names present, before the
+  workflow dispatch). New-DraftRelease also returns draft and target. --clobber kept.
+- 4 new self-tests, wiring tests updated (101 release tests pass, total=297 reported).
+- Only provable live: that `gh release upload untagged-... --clobber` really uploads.

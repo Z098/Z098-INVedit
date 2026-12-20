@@ -535,7 +535,9 @@ function Publish-ReleaseDraft {
         With -Reuse (a draft from Get-ReusableDraft): PATCH its notes (and target_commitish
         when it differs from $Sha), re-read it (Assert-DraftTarget) when the target moved,
         then upload the assets with --clobber. Without it a new draft is created and the
-        assets are uploaded plainly. Finally dispatches the workflow with the draft's id.
+        assets are uploaded plainly. The upload names the draft by its untagged-... tag
+        (Get-DraftUploadTag); Assert-DraftAssets then re-reads the draft and checks every
+        asset is there. Finally dispatches the workflow with the draft's id.
         Returns the draft release object. Does not push and does not wait for the run.
     #>
     param([string]$Slug, [string]$Version, [string]$Sha, [string]$Notes,
@@ -556,9 +558,12 @@ function Publish-ReleaseDraft {
         $release = New-DraftRelease -Slug $Slug -Version $Version -Sha $Sha -Notes $Notes
         Write-RelLog "draft release created: id $($release.id) $($release.html_url)"
     }
+    # gh finds a DRAFT only by its untagged-... name, never by v<Version> (v1.1.0 live run).
+    $upTag = Get-DraftUploadTag -Release $release -Version $Version
     foreach ($f in $Files) {
-        Add-ReleaseAsset -Slug $Slug -Tag "v$Version" -File $f -Clobber:([bool]$Reuse) | Out-Null
+        Add-ReleaseAsset -Slug $Slug -Tag $upTag -File $f -Clobber:([bool]$Reuse) | Out-Null
     }
+    Assert-DraftAssets -Slug $Slug -Release $release -Files $Files | Out-Null
     Start-ReleaseWorkflow -Slug $Slug -Version $Version -ReleaseId $release.id | Out-Null
     return $release
 }
@@ -603,7 +608,8 @@ function New-DraftRelease {
         throw "the draft for v$Version was created ($url) but its id could not be read back " +
             "after $Attempts tries. It was NOT deleted; check GitHub."
     }
-    return [pscustomobject]@{ id = $m.id; html_url = $m.html_url; tag_name = $m.tag_name }
+    return [pscustomobject]@{ id = $m.id; html_url = $m.html_url; tag_name = $m.tag_name
+        draft = $m.draft; target_commitish = (Get-Target $m) }
 }
 
 function Update-DraftNotes {
@@ -662,6 +668,55 @@ function Add-ReleaseAsset {
     $r = Invoke-GhNetwork $a
     if ($r.ExitCode -ne 0) { throw "gh release upload $name failed (exit $($r.ExitCode)): $($r.Output)" }
     return $true
+}
+
+function Get-DraftUploadTag {
+    <#
+    .SYNOPSIS
+        The name `gh release upload` needs for a verified DRAFT: the last segment of its html_url.
+    .DESCRIPTION
+        gh looks a draft up by the untagged-<hex> name in its URL (releases/tag/untagged-...);
+        v<Version> gives "release not found" (v1.1.0 live run; `gh release view untagged-...`
+        finds it). Throws unless the release is draft = true with tag_name v<Version> and the
+        segment is untagged-<hex> or exactly v<Version>. Dry-run: returns v<Version> (unused).
+    #>
+    param($Release, [string]$Version)
+    if ($script:Rel.DryRun) { return "v$Version" }
+    if ($Release.draft -ne $true) {
+        throw "refusing to upload to release $($Release.id): it is not a draft."
+    }
+    if ("$($Release.tag_name)" -ne "v$Version") {
+        throw "draft $($Release.id) has tag '$($Release.tag_name)', not v$Version."
+    }
+    $m = [regex]::Match("$($Release.html_url)", '/tag/([^/?#]+)$')
+    $seg = if ($m.Success) { $m.Groups[1].Value } else { '' }
+    if ($seg -notmatch '^untagged-[0-9a-f]+$' -and $seg -cne "v$Version") {
+        throw "cannot derive the upload tag of draft $($Release.id) from '$($Release.html_url)'."
+    }
+    return $seg
+}
+
+function Assert-DraftAssets {
+    <#
+    .SYNOPSIS
+        Re-reads the draft (GET by id) and throws unless it is still a draft holding every file.
+    .DESCRIPTION
+        Run after the uploads and before the workflow dispatch. Compares the asset names of the
+        re-read release with the leaf names of -Files. Returns the re-read release.
+    #>
+    param([string]$Slug, $Release, [string[]]$Files)
+    if ($script:Rel.DryRun) { Write-RelLog 'DRYRUN would re-read the draft assets'; return $null }
+    $r = Invoke-GitHubApi -Method GET -Path "repos/$Slug/releases/$($Release.id)"
+    if ($r.draft -ne $true) {
+        throw "release $($Release.id) is no longer a draft after the uploads; check GitHub."
+    }
+    $have = @(@($r.assets) | ForEach-Object { "$($_.name)" })
+    $missing = @($Files | ForEach-Object { [IO.Path]::GetFileName($_) } |
+        Where-Object { $have -cnotcontains $_ })
+    if ($missing.Count -gt 0) {
+        throw "draft $($Release.id) lacks asset(s) after upload: $($missing -join ', ')."
+    }
+    return $r
 }
 
 function Start-ReleaseWorkflow {

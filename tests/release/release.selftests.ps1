@@ -388,11 +388,13 @@ Test-Case 'asset upload goes through gh release upload on the draft tag' {
 $script:shaA = 'a' * 40
 $script:shaB = 'b' * 40
 # One release object as the API returns it (a draft's html_url is "untagged-...", with no tag).
-function New-RelJson([int]$Id, [string]$Tag, [bool]$Draft, [string]$Sha) {
+function New-RelJson([int]$Id, [string]$Tag, [bool]$Draft, [string]$Sha, [string[]]$Assets = @()) {
     $d = if ($Draft) { 'true' } else { 'false' }
     $u = if ($Draft) { 'untagged-721a373ce608a0a24c3d' } else { $Tag }
+    $as = '[' + (($Assets | ForEach-Object { '{"name":"' + $_ + '"}' }) -join ',') + ']'
     '{"id":' + $Id + ',"tag_name":"' + $Tag + '","target_commitish":"' + $Sha + '",' +
-        '"name":"INVedit ' + $Tag + '","draft":' + $d + ',"prerelease":false,"assets":[],' +
+        '"name":"INVedit ' + $Tag + '","draft":' + $d + ',"prerelease":false,' +
+        '"assets":' + $as + ',' +
         '"html_url":"https://github.com/o/r/releases/tag/' + $u + '"}'
 }
 function New-RelList([string[]]$Items) { '[' + ($Items -join ',') + ']' }
@@ -730,13 +732,14 @@ Test-Case 'wiring: release.ps1 reaches the gate only through Get-ReusableDraft' 
 function Use-WiringGh([string]$DraftTarget, [string]$Moved, [bool]$Draft = $true) {
     $script:wDraftTarget = $DraftTarget; $script:wMoved = $Moved; $script:wDraft = $Draft
     $script:wBody = $null
+    $script:wAssets = @('a.zip', 'a.zip.sha256', 'a-tests.zip')
     Use-Gh {
         param($x)
         $c = $x -join ' '
         $i = [array]::IndexOf($x, '--input')
         if ($i -ge 0) { $script:wBody = [IO.File]::ReadAllText($x[$i + 1]) }
         if ($c -like 'api -X GET repos/o/r/releases/489') {
-            return (Gh-Ok (New-RelJson 489 'v1.1.0' $true $script:wMoved))
+            return (Gh-Ok (New-RelJson 489 'v1.1.0' $true $script:wMoved $script:wAssets))
         }
         if ($c -like 'api -X GET repos/o/r/releases*') {
             return (Gh-Ok (New-RelList @((New-RelJson 489 'v1.1.0' $script:wDraft $script:wDraftTarget))))
@@ -761,15 +764,19 @@ Test-Case 'wiring: ancestor draft -> gates, reuse, PATCH, re-read, clobber uploa
     Assert-True ($log -like '*reusing existing draft id 489*') 'reuse logged'
     Assert-True ($log -like "*moving its target from $($a.C1) to $sha*") 'target move logged'
     $s = @($script:sent)
-    Assert-True ($s.Count -eq 7) "7 gh calls, got $($s.Count): $($s -join ' | ')"
+    Assert-True ($s.Count -eq 8) "8 gh calls, got $($s.Count): $($s -join ' | ')"
     Assert-True ($s[0] -like 'api -X GET repos/o/r/releases?*') "list: $($s[0])"
     Assert-True ($s[1] -like 'api -X PATCH repos/o/r/releases/489 --input *') "patch: $($s[1])"
     Assert-True ($s[2] -eq 'api -X GET repos/o/r/releases/489') "re-read: $($s[2])"
     for ($k = 0; $k -lt 3; $k++) {
-        $want = "release upload v1.1.0 $($files[$k]) -R o/r --clobber"
+        $want = "release upload untagged-721a373ce608a0a24c3d $($files[$k]) -R o/r --clobber"
         Assert-True ($s[3 + $k] -eq $want) "upload $k : $($s[3 + $k])"
     }
-    Assert-True ($s[6] -like 'workflow run release.yml *-f version=1.1.0*-f release_id=489') $s[6]
+    Assert-True ($s[6] -eq 'api -X GET repos/o/r/releases/489') "asset re-read: $($s[6])"
+    $wf = 'workflow run release.yml *-f version=1.1.0*-f release_id=489'
+    Assert-True ($s[7] -like $wf) $s[7]
+    $vtag = $s | Where-Object { $_ -like 'release upload v1.1.0*' }
+    Assert-True (-not $vtag) 'the upload never uses the v1.1.0 tag'
     $o = $script:wBody | ConvertFrom-Json
     $keys = @($o.PSObject.Properties.Name | Sort-Object) -join ','
     Assert-True ($keys -eq 'body,target_commitish') "PATCH keys: $keys"
@@ -783,8 +790,9 @@ Test-Case 'wiring: a draft already at the release commit is reused without movin
         -Files @('a.zip') | Out-Null
     $o = $script:wBody | ConvertFrom-Json
     Assert-True (@($o.PSObject.Properties.Name) -join ',' -eq 'body') 'body only, no target'
-    $reread = $script:sent | Where-Object { $_ -eq 'api -X GET repos/o/r/releases/489' }
-    Assert-True (-not $reread) 'no re-read when the target did not move'
+    $reread = @($script:sent | Where-Object { $_ -eq 'api -X GET repos/o/r/releases/489' })
+    Assert-True ($reread.Count -eq 1) 'only the post-upload re-read, none for the target'
+    Assert-True ($script:sent[-2] -eq 'api -X GET repos/o/r/releases/489') 'that re-read is last'
 }
 Test-Case 'wiring: a draft on a non-ancestor commit is refused with no write' {
     $a = New-AncestryRepo
@@ -807,6 +815,9 @@ Test-Case 'wiring: no existing release creates a new draft and uploads without -
     Use-Gh {
         param($x)
         if ($x[0] -eq 'release' -and $x[1] -eq 'create') { return (Gh-Ok 'https://x/untagged-1') }
+        if ($x[0] -eq 'api' -and $x[3] -eq 'repos/o/r/releases/77') {
+            return (Gh-Ok (New-RelJson 77 'v1.1.0' $true $script:a.C2 @('a.zip')))
+        }
         if ($x[0] -eq 'api' -and $x[3] -like 'repos/o/r/releases?*') {
             $script:n++
             if ($script:n -eq 1) { return (Gh-Ok '[]') }
@@ -821,7 +832,55 @@ Test-Case 'wiring: no existing release creates a new draft and uploads without -
     Assert-True ($rel.id -eq 77) 'new draft id'
     $up = @($script:sent | Where-Object { $_ -like 'release upload*' })
     Assert-True ($up.Count -eq 1 -and $up[0] -notlike '*--clobber*') "upload: $up"
+    $want = 'release upload untagged-721a373ce608a0a24c3d a.zip *'
+    Assert-True ($up[0] -like $want) "untagged tag: $up"
     Assert-True ($script:sent[-1] -like 'workflow run*release_id=77') $script:sent[-1]
+}
+# ---- upload names the draft by its untagged-... tag (gh cannot find a draft by v<Version>) ----
+Test-Case 'upload tag: taken from the verified draft html_url, never v<Version>' {
+    $d = (New-RelJson 489 'v1.1.0' $true $shaB) | ConvertFrom-Json
+    $t = Get-DraftUploadTag -Release $d -Version '1.1.0'
+    Assert-True ($t -ceq 'untagged-721a373ce608a0a24c3d') "tag: $t"
+    $pub = (New-RelJson 5 'v1.1.0' $false $shaB) | ConvertFrom-Json
+    $g1 = { Get-DraftUploadTag -Release $pub -Version '1.1.0' }
+    Assert-True (Test-Throws $g1 '*not a draft*') 'published refused'
+    $other = (New-RelJson 6 'v1.0.0' $true $shaB) | ConvertFrom-Json
+    $g2 = { Get-DraftUploadTag -Release $other -Version '1.1.0' }
+    Assert-True (Test-Throws $g2 '*not v1.1.0*') 'wrong tag refused'
+    $bad = (New-RelJson 7 'v1.1.0' $true $shaB) | ConvertFrom-Json
+    $bad.html_url = 'https://github.com/o/r/releases/tag/evil;name'
+    $g3 = { Get-DraftUploadTag -Release $bad -Version '1.1.0' }
+    Assert-True (Test-Throws $g3 '*cannot derive*') 'odd url refused'
+}
+Test-Case 'upload: a non-draft release is refused before any gh call' {
+    Use-Gh { param($x) Gh-Ok '{}' }
+    $pub = (New-RelJson 5 'v1.1.0' $false $shaB) | ConvertFrom-Json
+    $go = { Publish-ReleaseDraft -Slug 'o/r' -Version '1.1.0' -Sha $shaB -Notes 'N' `
+        -Reuse $pub -Files @('a.zip') }
+    Assert-True (Test-Throws $go '*not a draft*') 'refused'
+    Assert-True ($script:sent.Count -eq 0) "no gh call: $($script:sent -join '|')"
+}
+Test-Case 'post-upload check: passes with all assets, fails when missing or not a draft' {
+    $d = [pscustomobject]@{ id = 489 }
+    $files = @('C:\out\a.zip', 'C:\out\a.zip.sha256')
+    Use-Gh { param($x) Gh-Ok (New-RelJson 489 'v1.1.0' $true $shaB @('a.zip', 'a.zip.sha256')) }
+    Assert-True ($null -ne (Assert-DraftAssets -Slug 'o/r' -Release $d -Files $files)) 'passes'
+    Use-Gh { param($x) Gh-Ok (New-RelJson 489 'v1.1.0' $true $shaB @('a.zip')) }
+    $g1 = { Assert-DraftAssets -Slug 'o/r' -Release $d -Files $files }
+    Assert-True (Test-Throws $g1 '*a.zip.sha256*') 'missing asset'
+    Use-Gh { param($x) Gh-Ok (New-RelJson 489 'v1.1.0' $false $shaB @('a.zip', 'a.zip.sha256')) }
+    Assert-True (Test-Throws $g1 '*no longer a draft*') 'not a draft'
+    Assert-True (Test-OnlyGets) 'read-only'
+}
+Test-Case 'upload: a missing asset after upload stops before the workflow dispatch' {
+    $a = New-AncestryRepo
+    Use-WiringGh $a.C2 $a.C2
+    $script:wAssets = @('a.zip')
+    $reuse = Get-ReusableDraft -Repo $a.Repo -Slug 'o/r' -Version '1.1.0' -Sha $a.C2
+    $go = { Publish-ReleaseDraft -Slug 'o/r' -Version '1.1.0' -Sha $a.C2 -Notes 'N' `
+        -Reuse $reuse -Files @('a.zip', 'b.zip') }
+    Assert-True (Test-Throws $go '*lacks asset*b.zip*') 'throws'
+    Assert-True (-not ($script:sent | Where-Object { $_ -like 'workflow run*' })) 'no dispatch'
 }
 
 # ---- the real script: exit codes ----
