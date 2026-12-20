@@ -307,3 +307,12 @@
   (throws, or a correct copy) while the source stays untouched. No production change.
 - Audit of the other tests found no further OS dependence (temp dirs, redirected
   settings/log folders, private fixtures skip, invariant parsing). Bundle run: 289 passed.
+
+## 2026-12-20 - Release v1.1.0 published
+
+- Release: https://github.com/Z098/Z098-INVedit/releases/tag/v1.1.0
+- Tag v1.1.0 (annotated) on commit a20accf; workflow run 50660703333 (about 40 s).
+- Assets: INVedit-v1.1.0.zip, INVedit-v1.1.0.zip.sha256, INVedit-v1.1.0-tests.zip.
+- Downloaded zip SHA-256 matched the .sha256 file. Repository visibility: public.
+- Live failures fixed on the way: draft id lookup, upload by untagged name, workflow tag
+  check, native exit codes in the publish step, a long-path-dependent backup test.
