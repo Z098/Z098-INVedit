@@ -21,6 +21,9 @@
     <!-- Test and release scripts: shown in Solution Explorer, not built or copied (logs and private fixtures are excluded) -->
     <None Include="..\*.ps1" Link="scripts\%(Filename)%(Extension)" CopyToOutputDirectory="Never" />
     <None Include="..\release\**\*" Link="release\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="Never" />
+    <!-- GitHub Actions workflow files: shown in Solution Explorer, not built or copied -->
+    <None Include="..\..\.github\workflows\*" Link="workflows\%(Filename)%(Extension)"
+          CopyToOutputDirectory="Never" />
     <None Include="..\..\release\*.ps1" Link="release-scripts\%(Filename)%(Extension)" CopyToOutputDirectory="Never" />
   </ItemGroup>
 

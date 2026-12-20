@@ -462,5 +462,47 @@ namespace INVedit.Tests
 			Assert.False(ran);
 			DeferLogic.AfterClose(null, null, null);
 		}
+
+		[Fact]
+		public void FailingAction_IsReportedNotThrown_NoHandle()
+		{
+			Exception shown = null;
+			Action<string, Exception> old = Diagnostics.ErrorDialogOverride;
+			Diagnostics.ErrorDialogOverride = (ctx, ex) => shown = ex;
+			try
+			{
+				using (System.Windows.Forms.Control host = new System.Windows.Forms.Control())
+				{
+					Action boom = () => { throw new InvalidOperationException("boom"); };
+					Exception thrown = Record.Exception(() => DeferLogic.AfterClose(host, null, boom));
+					Assert.Null(thrown);
+				}
+				Assert.IsType<InvalidOperationException>(shown);
+			}
+			finally { Diagnostics.ErrorDialogOverride = old; }
+		}
+
+		[Fact]
+		public void FailingAction_IsReportedNotThrown_WithHandle()
+		{
+			Exception shown = null;
+			Action<string, Exception> old = Diagnostics.ErrorDialogOverride;
+			Diagnostics.ErrorDialogOverride = (ctx, ex) => shown = ex;
+			try
+			{
+				using (System.Windows.Forms.Form host = new System.Windows.Forms.Form())
+				{
+					IntPtr h = host.Handle;
+					DeferLogic.AfterClose(host, null, () => { throw new InvalidOperationException("boom"); });
+					for (int i = 0; i < 50 && shown == null; i++)
+					{
+						System.Windows.Forms.Application.DoEvents();
+						System.Threading.Thread.Sleep(10);
+					}
+				}
+				Assert.IsType<InvalidOperationException>(shown);
+			}
+			finally { Diagnostics.ErrorDialogOverride = old; }
+		}
 	}
 }

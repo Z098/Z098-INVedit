@@ -125,6 +125,13 @@
       <StampCounter Condition="'$(StampCounter)' == ''">0</StampCounter>
       <StampInfoVersion>$(StampBaseVersion)</StampInfoVersion>
     </PropertyGroup>
+    <!-- Fail clearly when the AssemblyVersion line is missing; otherwise the whole file text
+         would be used as the version. -->
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch(
+                       '$(StampBaseVersion)', '^[0-9]+(\.[0-9]+){1,3}$'))"
+           Text="Could not read a version such as 1.1.0 from Properties\AssemblyInfo.cs
+                (expected an AssemblyVersion line). Fix that line; the version stamp cannot
+                be built without it." />
     <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
       <StampCounter>$([MSBuild]::Add($(StampCounter), 1))</StampCounter>
       <StampInfoVersion>$(StampBaseVersion)-dev$(StampCounter)</StampInfoVersion>

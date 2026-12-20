@@ -261,7 +261,7 @@ namespace INVedit.Tests
 				Assert.Equal(18, back.FontSize);
 				Assert.Equal(150, back.UiScalePercent);
 			}
-			finally { Settings.FilePath = null; Assert.NotEqual(path, Settings.FilePath); }
+			finally { Settings.FilePath = old; Assert.NotEqual(path, Settings.FilePath); }
 		}
 
 		[Fact]

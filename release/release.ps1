@@ -131,7 +131,7 @@ try {
     $started = Get-Date
     Start-ReleaseWorkflow -Slug $slug -Version $Version -ReleaseId $release.id | Out-Null
     Write-RelLog 'workflow dispatched; waiting for the result'
-    $run = Wait-ReleaseWorkflow -Slug $slug -Since $started
+    $run = Wait-ReleaseWorkflow -Slug $slug -Since $started -HeadSha $sha
     if ($run.conclusion -eq 'success') {
         Write-RelLog "RELEASE PUBLISHED: https://github.com/$slug/releases/tag/v$Version"
         exit 0

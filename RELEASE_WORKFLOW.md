@@ -70,7 +70,11 @@ powershell -File release\release.ps1 -Version 1.1.0 -NotesFile notes.md   # the 
 - Logs: `release/logs/<timestamp>.log` (gitignored). Packages: `release/out/v<version>/` (gitignored).
 - First release: with no previous tag or release, notes cover all closed issues and pull requests (or just the notes file) and the "latest release" lookup (`gh api repos/<slug>/releases/latest`) treats a 404 / "no releases found" as "none".
 - Release script self-tests live in `tests/release/release.selftests.ps1` and run as part of `tests/run-tests.ps1`.
-- The GitHub workflow `.github/workflows/release.yml` is `workflow_dispatch` only, one job on `windows-latest`, `timeout-minutes: 10`, a concurrency group that cancels duplicates, `permissions: contents: write`. It never builds. It creates the annotated tag through the API and publishes the draft only after the checksum, `--selftest` and the test bundle all pass.
+- The GitHub workflow `.github/workflows/release.yml` is `workflow_dispatch` only, one job on
+  `windows-latest`, `timeout-minutes: 10`, a concurrency group that queues duplicates (never
+  cancels a run mid-publish), `permissions: contents: write`. It never builds. It creates the
+  annotated tag through the API and publishes the draft only after the checksum, `--selftest`
+  and the test bundle all pass.
 
 ## Review sign-off records
 

@@ -1,6 +1,7 @@
 # Final check and publish for a DRAFT release created by release/release.ps1.
 # Manual trigger only (the script dispatches it). It never builds the app: it tests the uploaded package.
-# One job, short timeout, duplicate runs cancelled, no push/PR/schedule triggers (keeps Actions minutes low).
+# One job, short timeout, duplicate runs queued (never cancelled mid-publish), no push/PR/schedule
+# triggers (keeps Actions minutes low).
 name: release
 
 on:
@@ -17,7 +18,7 @@ on:
 
 concurrency:
   group: release
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -38,8 +39,11 @@ jobs:
       - name: Validate inputs and the draft release
         run: |
           $ErrorActionPreference = 'Stop'
-          if ($env:VERSION -notmatch '^\d+\.\d+\.\d+$') { throw "Bad version '$env:VERSION'" }
-          if ($env:RELEASE_ID -notmatch '^\d+$') { throw "Bad release id '$env:RELEASE_ID'" }
+          # \A and \z (not ^ and $) so that a trailing newline is rejected too
+          if ($env:VERSION -notmatch '\A[0-9]+\.[0-9]+\.[0-9]+\z') {
+            throw "Bad version '$env:VERSION'"
+          }
+          if ($env:RELEASE_ID -notmatch '\A[0-9]+\z') { throw "Bad release id '$env:RELEASE_ID'" }
           $rel = gh api "repos/$env:REPO/releases/$env:RELEASE_ID" | ConvertFrom-Json
           if (-not $rel.draft) { throw 'Release is not a draft; refusing.' }
           if ($rel.tag_name -ne "v$env:VERSION") { throw "Draft tag is $($rel.tag_name), expected v$env:VERSION" }

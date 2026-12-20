@@ -147,7 +147,7 @@ function Assert-ReviewSignoff {
         if ($ex.ExitCode -ne 0) { [void]$notes.Add("$($f.Name): commit $sha is not in this repository"); continue }
         $anc = Invoke-Git $Repo @('merge-base', '--is-ancestor', $sha, 'HEAD')
         if ($anc.ExitCode -ne 0) { [void]$notes.Add("$($f.Name): reviewed commit $($sha.Substring(0,7)) is not HEAD or an ancestor of HEAD"); continue }
-        $d = Invoke-Git $Repo @('diff', '--name-only', $sha, 'HEAD')
+        $d = Invoke-Git $Repo @('diff', '--name-only', '--no-renames', $sha, 'HEAD')
         if ($d.ExitCode -ne 0) { [void]$notes.Add("$($f.Name): git diff failed"); continue }
         $changed = @($d.Output -split "`r?`n" | Where-Object { $_.Trim() -ne '' })
         $bad = @($changed | Where-Object { $p = $_; -not ($allowed | Where-Object { $p.StartsWith($_) }) })
@@ -435,20 +435,70 @@ function Start-ReleaseWorkflow {
     return $true
 }
 
+function ConvertTo-UtcTime {
+    <#
+    .SYNOPSIS
+      Converts a createdAt value from gh JSON to UTC. Windows PowerShell 5.1 turns ISO strings into
+      DateTime during ConvertFrom-Json, newer versions leave strings; both are handled.
+    .PARAMETER Value
+      A DateTime, DateTimeOffset or ISO-8601 string.
+    .OUTPUTS
+      [datetime] in UTC.
+    #>
+    param($Value)
+    if ($Value -is [datetime]) { return $Value.ToUniversalTime() }
+    if ($Value -is [datetimeoffset]) { return $Value.UtcDateTime }
+    return ([datetimeoffset]::Parse("$Value", [Globalization.CultureInfo]::InvariantCulture,
+        [Globalization.DateTimeStyles]::AssumeUniversal)).UtcDateTime
+}
 function Wait-ReleaseWorkflow {
-    param([string]$Slug, [datetime]$Since, [int]$TimeoutMinutes = 15, [int]$PollSeconds = 10)
+    <#
+    .SYNOPSIS
+      Waits for OUR release workflow run to finish and returns it.
+    .DESCRIPTION
+      Our run is the one created at/after the dispatch time (small clock-skew allowance) and,
+      when HeadSha is given, on that commit. Of several matches the EARLIEST is ours (a later
+      one is a concurrent dispatch). Once chosen, the run id is kept for the rest of the wait.
+    .PARAMETER Slug
+      owner/repo.
+    .PARAMETER Since
+      Time captured just before the dispatch.
+    .PARAMETER HeadSha
+      Commit the run must be on; empty means any commit.
+    .PARAMETER TimeoutMinutes
+      Give up (throw) after this long. The release stays a draft.
+    .PARAMETER PollSeconds
+      Pause between polls (0 in tests).
+    .OUTPUTS
+      Object with id, status, conclusion and html_url.
+    .EXAMPLE
+      Wait-ReleaseWorkflow -Slug 'o/r' -Since $started -HeadSha $sha
+    #>
+    param([string]$Slug, [datetime]$Since, [int]$TimeoutMinutes = 15, [int]$PollSeconds = 10,
+          [string]$HeadSha = '')
     if ($script:Rel.DryRun) { Write-RelLog 'DRYRUN would run: gh run list / gh run view until the workflow run completes'; return $null }
     $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
     $runId = $null
-    $since = $Since.ToUniversalTime().AddSeconds(-30)
+    $since = $Since.ToUniversalTime().AddSeconds(-5)
     while ((Get-Date) -lt $deadline) {
         if ($PollSeconds -gt 0) { Start-Sleep -Seconds $PollSeconds }
-        $r = Invoke-GhNetwork @('run', 'list', '-R', $Slug, '--workflow', 'release.yml', '--event', 'workflow_dispatch', '--limit', '5', '--json', 'databaseId,status,conclusion,createdAt,url')
-        if ($r.ExitCode -ne 0) { Write-RelLog "gh run list failed (exit $($r.ExitCode)); retrying"; continue }
-        $runs = @($r.Output | ConvertFrom-Json)
-        $cand = @($runs | Where-Object { $null -ne $_ -and ([datetimeoffset]::Parse("$($_.createdAt)", [Globalization.CultureInfo]::InvariantCulture).UtcDateTime) -ge $since }) | Select-Object -First 1
-        if ($cand) {
-            $runId = $cand.databaseId
+        if ($null -eq $runId) {
+            $r = Invoke-GhNetwork @('run', 'list', '-R', $Slug, '--workflow', 'release.yml',
+                '--event', 'workflow_dispatch', '--limit', '10',
+                '--json', 'databaseId,status,conclusion,createdAt,url,headSha')
+            if ($r.ExitCode -ne 0) {
+                Write-RelLog "gh run list failed (exit $($r.ExitCode)); retrying"; continue
+            }
+            # PS 5.1 does not unroll a JSON array, so flatten it
+            $runs = @($r.Output | ConvertFrom-Json | ForEach-Object { $_ })
+            $cand = @($runs | Where-Object {
+                $null -ne $_ -and
+                (ConvertTo-UtcTime $_.createdAt) -ge $since -and
+                ($HeadSha -eq '' -or "$($_.headSha)" -eq $HeadSha)
+            } | Sort-Object { ConvertTo-UtcTime $_.createdAt }) | Select-Object -First 1
+            if ($cand) { $runId = $cand.databaseId }
+        }
+        if ($null -ne $runId) {
             $v = Invoke-GhNetwork @('run', 'view', "$runId", '-R', $Slug, '--json', 'status,conclusion,url')
             if ($v.ExitCode -eq 0) {
                 $s = $v.Output | ConvertFrom-Json

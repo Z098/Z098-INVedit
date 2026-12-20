@@ -136,6 +136,15 @@ Test-Case 'refuses when code changed after the review' {
     Add-Content (Join-Path $r 'code.cs') '// change'; [void](G $r @('add', '-A')); [void](G $r @('commit', '-q', '-m', 'code'))
     Expect-Gate { Assert-ReviewSignoff -Repo $r } 'review' 'changed after the review'
 }
+# A code file moved into memory/ must count as a code change (git diff --no-renames)
+Test-Case 'refuses when a code file was renamed into memory/ after the review' {
+    $r = New-TestRepo; Add-Review $r (Head $r) 'APPROVED'
+    [void](G $r @('add', '-A')); [void](G $r @('commit', '-q', '-m', 'rev'))
+    New-Item -ItemType Directory -Force -Path (Join-Path $r 'memory') | Out-Null
+    [void](G $r @('mv', 'code.cs', 'memory/code.cs'))
+    [void](G $r @('commit', '-q', '-m', 'move code'))
+    Expect-Gate { Assert-ReviewSignoff -Repo $r } 'review' 'changed after the review'
+}
 Test-Case 'refuses when a BLOCKED record names the same commit as an APPROVED one' {
     $r = New-TestRepo; $s = Head $r; Add-Review $r $s 'APPROVED' 'a'; Add-Review $r $s 'BLOCKED' 'b'
     [void](G $r @('add', '-A')); [void](G $r @('commit', '-q', '-m', 'rev'))
@@ -385,6 +394,40 @@ Test-Case 'waiting for the workflow reports the completed run via gh run list / 
     }
     $run = Wait-ReleaseWorkflow -Slug 'o/r' -Since (Get-Date).AddMinutes(-1) -PollSeconds 0
     Assert-True ($run.conclusion -eq 'success' -and $run.id -eq 77 -and $run.html_url -eq 'https://x/runs/77') 'run reported'
+}
+# One fake run JSON object for the 'gh run list' mock
+function Run-Json([int]$Id, [string]$Conclusion, [string]$Created, [string]$Sha) {
+    "{`"databaseId`":$Id,`"status`":`"completed`",`"conclusion`":`"$Conclusion`"," +
+    "`"createdAt`":`"$Created`",`"url`":`"u$Id`",`"headSha`":`"$Sha`"}"
+}
+Test-Case 'waiting picks OUR run, not an older or other-commit concurrent dispatch' {
+    $script:r_ours = 'a' * 40; $script:r_other = 'b' * 40
+    $t0 = (Get-Date).ToUniversalTime()
+    $script:r_old = $t0.AddMinutes(-10).ToString('yyyy-MM-ddTHH:mm:ssZ')
+    $script:r_t1 = $t0.AddSeconds(2).ToString('yyyy-MM-ddTHH:mm:ssZ')
+    $script:r_t2 = $t0.AddSeconds(4).ToString('yyyy-MM-ddTHH:mm:ssZ')
+    $script:viewed = New-Object System.Collections.ArrayList
+    $script:Rel.Gh = {
+        param($a)
+        if ($a[1] -eq 'list') {
+            return (Gh-Ok ('[' + (@(
+                (Run-Json 3 'failure' $script:r_t2 $script:r_other),
+                (Run-Json 2 'success' $script:r_t1 $script:r_ours),
+                (Run-Json 1 'failure' $script:r_old $script:r_ours)) -join ',') + ']'))
+        }
+        if ($a[1] -eq 'view') {
+            [void]$script:viewed.Add($a[2])
+            return (Gh-Ok ("{`"status`":`"completed`",`"conclusion`":`"success`"," +
+                          "`"url`":`"https://x/runs/$($a[2])`"}"))
+        }
+        Gh-Err 'unexpected'
+    }
+    $run = Wait-ReleaseWorkflow -Slug 'o/r' -Since $t0.ToLocalTime() -PollSeconds 0 `
+        -HeadSha $script:r_ours
+    Assert-True ($run.id -eq 2 -and $script:viewed[0] -eq '2') "picked run $($run.id)"
+    $script:viewed.Clear()
+    $run2 = Wait-ReleaseWorkflow -Slug 'o/r' -Since $t0.ToLocalTime() -PollSeconds 0
+    Assert-True ($run2.id -eq 2) "without a sha the earliest run is used (got $($run2.id))"
 }
 Test-Case 'a failed gh api call throws with the status text and logs no token' {
     $script:Rel.LogFile = Join-Path $tmpRoot 'fail.log'

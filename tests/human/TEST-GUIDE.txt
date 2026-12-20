@@ -20,9 +20,8 @@ WHAT YOU NEED
  1. build\INVedit.exe from the test kit folder (or from the unzipped
     INVedit-testkit-<version> folder).
     If it is a zip, unzip it first; do not run the exe from inside the zip. You need
-    Windows with .NET Framework 4.8 or later. (On the development PC the
-    build at F:\Projects\vs2026\Z098-INVedit\bin\Debug\net481\INVedit.exe
-    can be used instead.)
+    Windows with .NET Framework 4.8 or later. (If you build it yourself, the
+    bin\Debug\net481 folder of your build can be used instead.)
  2. The 1.7.10 test world from the kit: the folder worlds\1_7_10. Do NOT
     open the original; copy the folder first (step 1 below). Use the 1.7.10
     world for ALL of these tests. Later versions are not supported yet.
@@ -173,13 +172,16 @@ STEP 13  Save to world, with backup
   EXPECT: nothing is saved, no .backup file appears.
   d. Click the arrow, Save to "<WorldName>" again, then Yes.
   EXPECT: saved with no error. In File Explorer, TestSaves\<WorldName> now has
-          level.dat.backup next to level.dat.
+          a backup file named like level.dat.20261220-103005.backup (the date and
+          time of the save) next to level.dat.
   e. Click the arrow, then "Save to a world file (level.dat / playerdata)...".
   EXPECT: the drop-down menu is gone before the Open file window for .dat
           files appears (the menu must not stay visible on top of or behind
           the window). Choose the TestSaves level.dat.
   f. Click Yes on the question.
-  EXPECT: saved with no error and level.dat.backup is replaced.
+  EXPECT: saved with no error and a second, newer level.dat.<date-time>.backup
+          appears. The first backup is still there (older backups are kept; only
+          the newest 10 are kept).
 
 
 STEP 14  Enchantment Editor shows names (1.7 item)

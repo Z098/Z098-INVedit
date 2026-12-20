@@ -73,7 +73,7 @@
 
 ## 2026-12-19 (later) — Phase 2 started
 - Doc edits (Workflow tool rules, 4-agent cap) committed as 261330a. Decision A: net481 xUnit test project (tests/INVedit.Tests).
-- Phase 2 NBT engine workflow running: run id wf_b3566a24-bad (4 agents: implement, tests, Opus review, fix+test). Script: C:\Users\Curtis\.claude\projects\F--Projects-vs2026-Z098-INVedit\0d924321-0258-4d5c-a3a2-f828212302cd\workflows\scripts\phase2-nbt-engine-wf_b3566a24-bad.js (resume with resumeFromRunId). Results uncommitted until reviewed.
+- Phase 2 NBT engine workflow running: run id wf_b3566a24-bad (4 agents: implement, tests, Opus review, fix+test). Script: %USERPROFILE%\.claude\projects\F--Projects-vs2026-Z098-INVedit\0d924321-0258-4d5c-a3a2-f828212302cd\workflows\scripts\phase2-nbt-engine-wf_b3566a24-bad.js (resume with resumeFromRunId). Results uncommitted until reviewed.
 
 ## 2026-12-19 (later) — Phase 3 human test results (user)
 - Step 2 (force an error with bad.inv): PASSED. The Error dialog appeared.
@@ -185,3 +185,27 @@
 - v1.1.0 human test step 12: PASS. Step 13 (user): ISSUE - when 'Save to a world file...' is chosen, the Save drop-down menu stays on top of the file dialog. Cause (MainForm.cs ~583-601): the dialog (and the overwrite confirmation) is opened synchronously inside BtnSaveDropDownItemClicked while the drop-down is still open. PLAN (not built): call btnSave.HideDropDown() first and run the dialog/confirmation via BeginInvoke after the menu closes (same for the world-list items). Also check the confirm MessageBox in SaveToWorld for the same stacking. Add a TEST-GUIDE check. Steps 14-15 not reported yet.
 - v1.1.0 human test steps 14 and 15: PASS (user). RESULT SO FAR: all steps 1-15 pass except step 13 (drop-down stays over the file dialog) - fix agent started; step 13 to be re-tested on the refreshed kit build.
 - Step 13 fix (v1.1.0-dev7): new DeferLogic.AfterClose (DeferLogic.cs) closes the drop-down (HideDropDown + DropDown.Close) and runs the work from the form's message queue via BeginInvoke. Used in the Open and Save drop-down item-click handlers (file dialog, overwrite confirmation, Open work); SaveToWorld message boxes now owned by the form. TEST-GUIDE step 13 b/e EXPECT now say the menu is gone before the question / file window appears. DeferLogicTests added (3); 283 tests pass, release self-tests 65/65. Test kit build\ refreshed in vmaccess\INVedit (worlds kept), --selftest exit 0, exe 1.1.0-dev7. Step 13 needs re-test by the user.
+- RULE REQUEST (user): documents must have lines of at most 100 characters. PLAN (queued until the fix agent finishes, to avoid edit conflicts): add the rule to CLAUDE.md, then reflow the project docs (*.md, tests/human/*.txt, README-TESTKIT text in tests/make-test-kit.ps1) to <=100 columns, leaving markdown tables, code blocks, long URLs and headings that cannot wrap; add a small check script/test that fails if a doc line exceeds 100 characters (excluding those exceptions).
+- CLARIFICATION (user): the 100-character line limit applies to ALL documents in this project (every .md and .txt doc: root docs, memory/, reviews/, tests/human/, README, kit README text), not just a few.
+- CLARIFICATION (user): the 100-character line limit ALSO applies to scripts and code (.cs, .ps1, .yml, project files). PLAN (not built; after the fix agent, then re-review): add .editorconfig (max_line_length = 100), CLAUDE.md rule, reflow hand-written .cs/.ps1/.yml/.md/.txt to <=100 columns with no behaviour change (build + full tests must pass; byte-identical output where relevant), EXCLUDE generated files (*.Designer.cs, *.resx, obj/bin) and mark other unavoidable exceptions (long string URLs, tables) explicitly; add a test that fails when a tracked non-generated text file has a line over 100 characters. Large mechanical change: do it as its own commit, after the v1.1.0 fixes and re-review so the review record stays valid or is redone.
+- DECISIONS (user): generated files (*.Designer.cs, *.resx, bin/obj) are the ONLY exception to the 100-column limit. Also: the code must be DOCUMENTED. PLAN (not built): add a CLAUDE.md rule 'document the code': every class, public/internal member and non-trivial method gets an XML doc comment (<summary>, params, returns, exceptions where relevant) and tricky logic gets short why-comments; PowerShell scripts get a comment-based help header (.SYNOPSIS/.DESCRIPTION/.PARAMETER/.EXAMPLE) and function headers. Enable CS1591 (missing XML comment) as a build warning for non-generated code with GenerateDocumentationFile, and fix all warnings (build must stay 0 warnings). Do together with the 100-column pass in its own commit, no behaviour change.
+- PLAN CHANGE (user): no repo-wide reformat sweep. Apply the 100-column limit and the code-documentation rule INCREMENTALLY: whenever a file is edited, bring the lines/code touched into compliance (wrap small files fully). Generated files stay excluded. Still add the CLAUDE.md rule and .editorconfig (max_line_length = 100); the check test should use a shrinking allow-list of not-yet-compliant files (new/edited files must be compliant, untouched legacy files are listed) so it can pass now and tighten over time. The running fix agent was told to follow the rules for files it edits.
+
+## 2026-12-20 - Fixes for the BLOCKED independent review of 034048e
+- User re-tested step 13 on 1.1.0-dev7: PASS. The independent review of 034048e was BLOCKED
+  (reviews/2026-12-20-v1.1.0-034048e.md, left unedited). Findings fixed in this commit; a NEW
+  independent review of the new HEAD is needed before release.
+- MAJOR: BackupLogic.cs (new): every save to a .dat makes a NEW <file>.<yyyyMMdd-HHmmss>.backup
+  ("-2", "-3" for the same second), keeps older ones, prunes to the newest 10 (prune failures only
+  logged). If the backup cannot be made, MainForm.Save aborts before writing, with
+  Diagnostics.ShowError. The backup is now made after the Inventory tag check, just before write.
+- Minor: page.file set only after a successful save; --no-renames in Assert-ReviewSignoff (self-test
+  added); release.yml cancel-in-progress false and \A..\z input checks; Wait-ReleaseWorkflow picks our
+  run (time + head sha, earliest; self-test with fake runs; fixed PS 5.1 JSON array flattening);
+  workflows linked into INVedit.Tests.csproj; tests redirect Settings/Logger to a temp folder via
+  a module initializer (TestEnvironment.cs); csproj fails clearly on a missing AssemblyVersion;
+  DeferLogic actions are guarded (Diagnostics.ErrorDialogOverride is the test hook).
+- Privacy: account name scrubbed from tracked files (the review record itself still names it; it
+  must not be edited). TEST-GUIDE no longer names a dev path; step 13 text updated for backups.
+- tests/human/release-v1.1.0.md written (steps 2-15 Pass, reported by the user).
+- New user rules: lines at most 100 characters in hand-written files, code documented.

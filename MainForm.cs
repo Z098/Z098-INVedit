@@ -201,13 +201,12 @@ namespace INVedit
                     DialogResult result = MessageBox.Show(str, "Question", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                     if (result != DialogResult.Yes) return;
                 }
-                page.file = info.FullName;
+                // page.file only changes after the save succeeds (a failure keeps the old file)
+                string target = info.FullName;
                 NbtTag root, tag;
                 if (info.Exists)
                 {
-                    root = NbtTag.Load(page.file);
-                    if (info.Extension.ToLower() == ".dat")
-                        CreateBackup(file);
+                    root = NbtTag.Load(target);
                     tag = root;
                 }
                 else
@@ -226,7 +225,21 @@ namespace INVedit
                 if (tag.Type == NbtTagType.Compound && tag.Contains("Player")) { tag = tag["Player"]; }
                 if (tag.Type != NbtTagType.Compound || !tag.Contains("Inventory")) { throw new Exception("Can't find Inventory tag."); }
                 Inventory.Save(tag, page.slots);
-                root.Save(page.file);
+                if (info.Exists && info.Extension.ToLower() == ".dat")
+                {
+                    // A new timestamped backup must exist before the world is overwritten.
+                    // If it cannot be made, abort with nothing written.
+                    try { BackupLogic.Create(target); }
+                    catch (Exception bex)
+                    {
+                        Diagnostics.ShowError("The save was cancelled because a backup of "
+                            + SaveLogic.DisplayName(target) + " could not be made. Nothing was "
+                            + "written and the world was not changed.", bex);
+                        return;
+                    }
+                }
+                root.Save(target);
+                page.file = target;
                 if (info.Name == "level.dat") { page.Text = info.Directory.Name; }
                 else { page.Text = info.Name; }
                 Text = "INVedit - " + page.Text;
@@ -736,14 +749,6 @@ namespace INVedit
                 Uri uri = new Uri(servers[currentServer][0] + download[current]);
                 clients[currentServer].DownloadDataAsync(uri);
             }
-        }
-
-        void CreateBackup(string file)
-        {
-            string backup = Path.ChangeExtension(file, Path.GetExtension(file) + ".backup");
-            if (File.Exists(backup))
-                try { File.Delete(backup); } catch (Exception ex) { Logger.Write("WARN", "Could not delete old backup", ex); return; }
-            File.Copy(file, backup);
         }
     }
 }

@@ -60,10 +60,15 @@ namespace INVedit
             catch (Exception ex) { Logger.Error("selftest FAILED: " + name, ex); return false; }
         }
 
+        /// <summary>Tests set this to capture errors instead of showing a modal dialog.
+        /// It is null in the real app.</summary>
+        public static Action<string, Exception> ErrorDialogOverride;
+
         /// <summary>Logs the exception and shows a friendly dialog that includes the log file path.</summary>
         public static void ShowError(string context, Exception ex)
         {
             Logger.Error(context, ex);
+            if (ErrorDialogOverride != null) { ErrorDialogOverride(context, ex); return; }
             try
             {
                 MessageBox.Show(context + "\n\n" + (ex == null ? "" : ex.Message + "\n\n") +
