@@ -40,6 +40,8 @@ This project uses a Sonnet-manager orchestration pattern. See `PROGRAMMING_WORKF
 
 Sonnet acts as manager, managing context, delegating to agents, and synthesizing results. Opus is the highest model tier used.
 
+Claude Code's Workflow tool (multi-agent scripts) may be used only when the user opts in and the token cost stays low; see "Using the Workflow Tool" in `PROGRAMMING_WORKFLOW.md`.
+
 ### Key Directories
 
 - **Solution folder**: `Z:\Z098 INVedit` — the project root; holds `INVedit.sln`, `INVedit.csproj`, `CLAUDE.md`, and the three `*_WORKFLOW.md` files. Session memory goes in a `memory/` subfolder here (TBD until the first memory save).
@@ -77,7 +79,7 @@ Items are NBT compounds (`id`, `Count`, `Slot`, `Damage`, and an optional `tag` 
 - **Self-update**: Every program must be able to update itself (e.g., check GitHub releases for a newer version and install it). Include this when planning and building a program, and keep it compatible with the release process below.
 - **Keep the Visual Studio project up to date**: Every change must keep the Visual Studio solution and project files (`INVedit.sln`, `INVedit.csproj`, and any added projects such as test projects) in sync — add, remove, or rename entries for source files, resources, content/include files, references, and build settings whenever the corresponding files change, so the solution always opens and builds cleanly in Visual Studio.
 - **Orchestrator delegates everything**: The orchestrator (Sonnet) never does work directly; all work goes through agents running in the background, so the orchestrator is always available for user input.
-- **Task orchestration workflow**: Follow the Sonnet-manager orchestration pattern. See PROGRAMMING_WORKFLOW.md for how work is routed to Haiku (simple tasks), Sonnet (moderate tasks), and Opus via the Plan agent (architecture, difficult debugging) based on task type and complexity.
+- **Task orchestration workflow**: Follow the Sonnet-manager orchestration pattern. See PROGRAMMING_WORKFLOW.md for how work is routed to Haiku (simple tasks), Sonnet (moderate tasks), and Opus via the Plan agent (architecture, difficult debugging) based on task type and complexity. Multi-agent Workflow tool scripts are allowed only when the user opts in and the token cost stays low (see "Using the Workflow Tool" in PROGRAMMING_WORKFLOW.md).
 
 ## Common Pitfalls
 

@@ -10,6 +10,7 @@ This project uses Sonnet as the manager for testing work, delegating to agents (
 - **Haiku agents** (general-purpose, Explore): Simple tests, finding existing test patterns and utilities, routine test validation
 - **Sonnet agents** (general-purpose): Moderate and complex unit/integration tests, coverage validation
 - **Opus agent** (Plan): Complex testing strategies, edge case coverage for difficult scenarios, performance testing approaches (highest tier used)
+- **Workflow stages**: Test creation and test review may run as stages of a small Workflow tool script (see PROGRAMMING_WORKFLOW.md, "Using the Workflow Tool"). Review always runs before tests, and the same token rule applies
 
 **Testing workflow routing**:
 - Simple feature tests → Haiku (general-purpose)

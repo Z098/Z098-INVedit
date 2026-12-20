@@ -177,6 +177,20 @@ Sonnet (general-purpose): Implements fix and tests
 Sonnet: Verifies full suite passes, reports result
 ```
 
+## Using the Workflow Tool
+
+Claude Code's Workflow tool runs a script that orchestrates subagents (`agent`, `pipeline`, `parallel`, `phase`). Use it only when the user has opted in and the task has real independent parts (e.g., parallel reviewers on a large change, independent era adapters).
+
+- **Phase order**: Implement -> Review (parallel reviewers by dimension) -> verify findings in batches -> Fix -> re-review -> Test (only after review passes)
+- Use `pipeline()` by default
+- Cap: no more than 4 agents per workflow unless the user asks for more
+- Within the 4-agent cap, pick the model that fits each stage: haiku for search and simple work; sonnet for implement and review; opus where it makes sense (architecture, hard debugging, risky save/NBT code review)
+- Never use loop-until-dry or per-finding skeptic panels unless the user asks
+- Single Agent calls remain preferred for small tasks
+- Note the workflow script path in `memory/session-log.md` so the run can be resumed
+
+**Token rule**: Before launching, estimate the cost. If it would be large (many agents, big files, loops), do not run it. Use a single agent or a smaller workflow instead, or ask the user first.
+
 ## Integration with CLAUDE.md
 
 CLAUDE.md references this workflow in Task Orchestration Workflow and Important Patterns. Sonnet reads this document before routing work.
