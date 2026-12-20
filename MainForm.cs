@@ -12,7 +12,7 @@ using Minecraft.NBT;
 
 namespace INVedit
 {
-    public partial class MainForm : Form
+    public partial class MainForm : Form, IScalable
     {
         static string appdata;
         static MainForm()
@@ -70,8 +70,92 @@ namespace INVedit
 
             UpdateItems();
 
+            // Apply the user's font size and UI scale, then restore the last window position.
+            UiScaler.Attach(this);
+            RestoreWindowPosition();
+
             foreach (string file in files)
                 if (File.Exists(file)) Open(file);
+        }
+
+        ImageList scaledImages;
+
+        /// <summary>Called by <see cref="UiScaler"/>: scales the pre-drawn images (item list and group buttons).</summary>
+        public void ApplyScale(double factor)
+        {
+            try
+            {
+                int px = ScaleCalculator.Scale(16, factor);
+                boxItems.TileSize = ScaleCalculator.Scale(new Size(140, 19), factor);
+
+                // Same indices as Data.list, drawn with nearest neighbour so the pixel art stays sharp.
+                ImageList list = new ImageList() { ColorDepth = ColorDepth.Depth32Bit, ImageSize = new Size(px, px) };
+                for (int i = 0; i < Data.list.Images.Count; ++i)
+                    using (Image original = Data.list.Images[i])
+                        list.Images.Add(UiScaler.ScaleNearest(original, px, px));
+                ImageList old = scaledImages;
+                boxItems.LargeImageList = list;
+                scaledImages = list;
+                if (old != null) old.Dispose();
+
+                foreach (CheckBox box in groups)
+                {
+                    Data.Group group = (Data.Group)box.Tag;
+                    Image previous = box.Image; // always one we created below (the design uses ImageList)
+                    using (Image original = Data.list.Images[group.imageIndex])
+                        box.Image = UiScaler.ScaleNearest(original, px, px);
+                    if (previous != null) previous.Dispose();
+                }
+            }
+            catch (Exception ex) { Diagnostics.ShowError("Could not scale the item images.", ex); }
+        }
+
+        void RestoreWindowPosition()
+        {
+            try
+            {
+                Settings s = Settings.Current;
+                if (!s.HasWindow) return;
+                List<Rectangle> areas = new List<Rectangle>();
+                foreach (Screen screen in Screen.AllScreens) areas.Add(screen.WorkingArea);
+                // Only the saved position is restored: the window is FixedSingle and its size always
+                // follows the font size and UI scale. The saved size (WindowWidth/Height) is kept in the
+                // settings file for information only.
+                Rectangle bounds = ScaleCalculator.ClampToAreas(new Rectangle(new Point(s.WindowX, s.WindowY), Size), areas);
+                StartPosition = FormStartPosition.Manual;
+                Location = bounds.Location;
+            }
+            catch (Exception ex) { Logger.Error("Could not restore the window position", ex); }
+        }
+
+        void BtnSettingsClick(object sender, EventArgs e)
+        {
+            try
+            {
+                Settings current = Settings.Current;
+                using (SettingsForm form = new SettingsForm(current.FontSize, current.UiScalePercent))
+                {
+                    if (form.ShowDialog(this) != DialogResult.OK) return;
+                    current.FontSize = form.FontSize;
+                    current.UiScalePercent = form.UiScalePercent;
+                }
+                if (!current.Save()) Diagnostics.ShowError("Could not save the settings.", current.LastSaveError);
+                UiScaler.ApplyAll();
+            }
+            catch (Exception ex) { Diagnostics.ShowError("Could not change the settings.", ex); }
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            base.OnFormClosed(e);
+            if (scaledImages != null) { scaledImages.Dispose(); scaledImages = null; }
+            try
+            {
+                Rectangle bounds = (WindowState == FormWindowState.Normal) ? Bounds : RestoreBounds;
+                Settings.Current.SetWindow(bounds.X, bounds.Y, bounds.Width, bounds.Height);
+                Settings.Current.Save();
+            }
+            catch (Exception ex) { Logger.Error("Could not save the window position", ex); }
         }
 
         void Open(string file)

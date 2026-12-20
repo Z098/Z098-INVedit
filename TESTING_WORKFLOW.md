@@ -51,10 +51,10 @@ The same test scripts are used in both places.
 
 ### Human test plans
 
-- One plan per feature (or per release) for the steps a person must perform, kept in the solution folder (e.g., `tests/human/`)
-- Each plan includes: feature and GitHub issue number, purpose, prerequisites/setup, numbered steps, expected result for each step, and a pass/fail and notes field
-- Written in plain language so the user can follow it without reading code
-- **Every human test plan has a clear step-by-step guide in plain text form** (`tests/human/<nn>-<feature>-guide.txt`, readable in Notepad): exact file paths and commands to type, what to click, what to expect after each step, and a results table at the end. It is added to the test project so it shows in Visual Studio. It is written when the feature is built, not later
+- One single living guide, `tests/human/TEST-GUIDE.txt` (plain text, readable in Notepad), rewritten for the feature (or release) currently under test. The human plan content lives in that file; old guides are not kept (git history has them)
+- It includes: feature and GitHub issue number, purpose, prerequisites/setup, numbered steps with exact paths/commands to type and what to click, an EXPECTED result for each step, and a results table (pass/fail and notes) at the end
+- **Format rule (always a clear step-by-step guide):** the guide has these sections in order: how to use it, what you need (exact paths and commands), numbered STEPs, then the results table. Each STEP is split into lettered single actions (a, b, c...), one action per line, followed by an EXPECT line saying what should be seen. No dense paragraphs. Setup steps are marked "not a test" and stay out of the results table
+- Written in plain language so the user can follow it without reading code. It is linked into the test project so it shows in Visual Studio, and is written when the feature is built, not later
 - Agents write the plan; the **user** performs it and reports results
 - Before a release, every human test plan item for the release must be marked passed by the user, or the user must explicitly approve releasing without it
 - Anything a script covers is not repeated in the human plan; the human plan only holds what scripts cannot do

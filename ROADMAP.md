@@ -16,7 +16,7 @@ Files are saved in the era they were read in; nothing is upgraded. Files newer t
 
 Status key: done, in progress, planned.
 
-- Phase 0, Setup and fixtures: in progress. Fixture-capture plan written (`tests/human/00-capture-fixtures.md`); real fixtures still need to be captured in the game.
+- Phase 0, Setup and fixtures: in progress. Fixture-capture plan is in git history (old `tests/human/00-capture-fixtures.md`); real fixtures still need to be captured in the game.
 - Phase 1, Modernize build: mostly done. SDK-style net481 project builds clean. Test project added in Phase 2.
 - Phase 2, NBT engine: in progress. LongArray, modified UTF-8, ordered compounds, truncation fix, compression detection, net481 xUnit project.
 - Phase 3, Diagnostics: planned. Log file, `--selftest`, diagnostics report.

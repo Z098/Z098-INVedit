@@ -85,8 +85,11 @@ namespace INVedit
 			boxCount.LostFocus += BoxLostFocus;
 			boxDamage.ValueChanged += ValueChanged;
 			boxCount.ValueChanged += ValueChanged;
+
+			// Scale the fixed-pixel layout to the user's font size / UI scale.
+			UiScaler.ApplyContent(this);
 		}
-		
+
 		void CreateSlot(byte slot, int x, int y, Image def = null)
 		{
 			ItemSlot itemSlot = new ItemSlot(slot){

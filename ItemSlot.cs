@@ -7,10 +7,12 @@ using System.Collections.Generic;
 
 namespace INVedit
 {
-    public class ItemSlot : CheckBox
+    public class ItemSlot : CheckBox, IScalable
     {
-        static Font font1 = new Font(FontFamily.GenericMonospace, 8, FontStyle.Bold);
-        static Font font2 = new Font(FontFamily.GenericMonospace, 10, FontStyle.Bold);
+        // Drawing sizes are written for 100% and multiplied by the current layout factor (see S).
+        Font font1 = new Font(FontFamily.GenericMonospace, 8, FontStyle.Bold);
+        Font font2 = new Font(FontFamily.GenericMonospace, 10, FontStyle.Bold);
+        double scale = 1.0;
         protected static Item other = null;
 
         protected static event Action DragBegin = delegate { };
@@ -35,6 +37,30 @@ namespace INVedit
         }
 
         internal void CallChanged() { Changed(true); }
+
+        /// <summary>Sets the layout factor used for the custom drawing (image, count text, durability bar).</summary>
+        public void ApplyScale(double factor)
+        {
+            scale = factor;
+            Font old1 = font1, old2 = font2;
+            font1 = new Font(FontFamily.GenericMonospace, (float)(8 * factor), FontStyle.Bold);
+            font2 = new Font(FontFamily.GenericMonospace, (float)(10 * factor), FontStyle.Bold);
+            old1.Dispose();
+            old2.Dispose();
+            Invalidate();
+        }
+
+        int S(int value) { return ScaleCalculator.Scale(value, scale); }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                font1.Dispose();
+                font2.Dispose();
+            }
+            base.Dispose(disposing);
+        }
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
@@ -199,7 +225,7 @@ namespace INVedit
             base.OnPaint(e);
 
             Graphics g = e.Graphics;
-            if (Selected) using (Pen pen = new Pen(Color.Black)) { g.DrawRectangle(pen, 4, 4, Width - 9, Height - 9); }
+            if (Selected) using (Pen pen = new Pen(Color.Black)) { g.DrawRectangle(pen, S(4), S(4), Width - 2 * S(4) - 1, Height - 2 * S(4) - 1); }
 
             Image image = Default;
             if (Item != null) image = Item.Image;
@@ -209,9 +235,9 @@ namespace INVedit
             g.PixelOffsetMode = PixelOffsetMode.Half;
 
             if (Item != null && Item.Enchanted)
-                g.FillRectangle(new SolidBrush(Color.FromArgb(80, Color.SlateBlue)), 5, 5, Width - 10, Height - 10);
+                g.FillRectangle(new SolidBrush(Color.FromArgb(80, Color.SlateBlue)), S(5), S(5), Width - 2 * S(5), Height - 2 * S(5));
 
-            g.DrawImage(image, ClientSize.Width / 2 - 16, ClientSize.Height / 2 - 16, 32, 32);
+            int imageSize = S(32); g.DrawImage(image, (ClientSize.Width - imageSize) / 2, (ClientSize.Height - imageSize) / 2, imageSize, imageSize);
 
             if (Item == null) return;
 
@@ -251,12 +277,12 @@ namespace INVedit
             {
                 if (Item.Damage > 0 && Item.Damage <= Item.MaxDamage && Item.MaxDamage > 0)
                 {
-                    Rectangle rect = new Rectangle(5, ClientSize.Height - 8, ClientSize.Width - 10, 3);
+                    Rectangle rect = new Rectangle(S(5), ClientSize.Height - S(8), ClientSize.Width - 2 * S(5), Math.Max(S(3), 1));
                     g.FillRectangle(new SolidBrush(Color.Black), rect);
                     byte b = (byte)(Item.Damage * 255 / Item.MaxDamage);
                     Color color = Color.FromArgb(b, 255 - b, 0);
-                    int width = (int)((1 - (double)Item.Damage / Item.MaxDamage) * (ClientSize.Width - 10));
-                    rect = new Rectangle(5, ClientSize.Height - 8, width, 3);
+                    int width = (int)((1 - (double)Item.Damage / Item.MaxDamage) * (ClientSize.Width - 2 * S(5)));
+                    rect = new Rectangle(S(5), ClientSize.Height - S(8), width, Math.Max(S(3), 1));
                     g.FillRectangle(new SolidBrush(color), rect);
                 }
                 else
@@ -283,7 +309,7 @@ namespace INVedit
 
         void DrawString(Graphics g, Color color, int x, int y, string text)
         {
-            g.DrawString(text, font1, new SolidBrush(color), x + 2, y + 1);
+            g.DrawString(text, font1, new SolidBrush(color), S(x) + S(2), S(y) + S(1));
         }
         void DrawString2(Graphics g, Color color, int x, int y, string text)
         {
@@ -292,7 +318,7 @@ namespace INVedit
                 Alignment = StringAlignment.Far,
                 LineAlignment = StringAlignment.Far
             };
-            g.DrawString(text, font2, new SolidBrush(color), ClientSize.Width - x, ClientSize.Width - y, format);
+            g.DrawString(text, font2, new SolidBrush(color), ClientSize.Width - S(x), ClientSize.Width - S(y), format);
         }
         void DrawString3(Graphics g, Color color, int x, int y, string text)
         {
@@ -301,7 +327,7 @@ namespace INVedit
                 Alignment = StringAlignment.Center,
                 LineAlignment = StringAlignment.Center
             };
-            g.DrawString(text, font1, new SolidBrush(color), ClientSize.Width / 2 + x, ClientSize.Width / 2 + y, format);
+            g.DrawString(text, font1, new SolidBrush(color), ClientSize.Width / 2 + S(x), ClientSize.Width / 2 + S(y), format);
         }
     }
 }

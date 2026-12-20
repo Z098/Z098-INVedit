@@ -12,6 +12,7 @@ namespace INVedit
 		{
 			InitializeComponent();
 			label1.Text = label1.Text.Replace("{version}", Assembly.GetExecutingAssembly().GetName().Version.ToString(3));
+			UiScaler.Attach(this);
 		}
 		
 		void LinkLabel1LinkClicked(object sender,LinkLabelLinkClickedEventArgs e)

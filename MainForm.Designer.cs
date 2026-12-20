@@ -43,6 +43,7 @@ namespace INVedit
             this.btnSave = new System.Windows.Forms.ToolStripSplitButton();
             this.btnAbout = new System.Windows.Forms.ToolStripButton();
             this.btnDiagnostics = new System.Windows.Forms.ToolStripButton();
+            this.btnSettings = new System.Windows.Forms.ToolStripButton();
             this.toolStripSeparator1 = new System.Windows.Forms.ToolStripSeparator();
             this.btnReload = new System.Windows.Forms.ToolStripButton();
             this.btnCloseTab = new System.Windows.Forms.ToolStripButton();
@@ -69,6 +70,7 @@ namespace INVedit
             this.btnSave,
             this.btnAbout,
             this.btnDiagnostics,
+            this.btnSettings,
             this.toolStripSeparator1,
             this.btnReload,
             this.btnCloseTab,
@@ -139,8 +141,17 @@ namespace INVedit
             this.btnDiagnostics.Text = "Copy diagnostics report";
             this.btnDiagnostics.Click += new System.EventHandler(this.BtnDiagnosticsClick);
             // 
+            // btnSettings
+            //
+            this.btnSettings.Alignment = System.Windows.Forms.ToolStripItemAlignment.Right;
+            this.btnSettings.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Text;
+            this.btnSettings.Name = "btnSettings";
+            this.btnSettings.Size = new System.Drawing.Size(53, 22);
+            this.btnSettings.Text = "Settings";
+            this.btnSettings.Click += new System.EventHandler(this.BtnSettingsClick);
+            //
             // toolStripSeparator1
-            // 
+            //
             this.toolStripSeparator1.Name = "toolStripSeparator1";
             this.toolStripSeparator1.Size = new System.Drawing.Size(6, 25);
             // 
@@ -311,6 +322,7 @@ namespace INVedit
 		private System.Windows.Forms.ToolStripLabel labelVersion;
 		private System.Windows.Forms.ToolStripButton btnAbout;
 		private System.Windows.Forms.ToolStripButton btnDiagnostics;
+		private System.Windows.Forms.ToolStripButton btnSettings;
 		private System.Windows.Forms.TextBox boxSearch;
 		private System.Windows.Forms.ToolStripProgressBar barUpdate;
 		private System.Windows.Forms.ToolStripButton btnUpdate;

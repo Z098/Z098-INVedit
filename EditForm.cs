@@ -13,6 +13,7 @@ namespace INVedit
         public EditForm()
         {
             InitializeComponent();
+            UiScaler.Attach(this);
         }
 
         protected override void OnShown(EventArgs e)

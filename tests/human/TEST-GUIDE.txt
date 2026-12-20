@@ -1,0 +1,233 @@
+INVEDIT HUMAN TEST GUIDE
+CURRENT TEST: UI SCALING (FONT SIZE AND SCALE PRESETS)
+================================================================================
+This single guide is rewritten for whatever is being tested now. Older guides
+are not kept; they live in git history.
+
+Date: 2026-12-20
+Feature: "Settings" button on the main toolbar (font size and UI scale)
+Time needed: about 30 minutes
+
+HOW TO USE THIS GUIDE
+---------------------
+Do the steps in order. Each step has small numbered actions (a, b, c...).
+Do one action at a time. After the last action, compare the screen with
+"EXPECT". Write Pass, Fail or Skipped in the RESULTS table at the end.
+If a step fails, write what you saw in Notes and carry on to the next step.
+
+
+WHAT YOU NEED
+-------------
+ 1. INVedit built here:
+      F:\Projects\vs2026\Z098-INVedit\bin\Debug\net481\INVedit.exe
+    items.txt and the include folder must be beside it.
+    If the exe is missing, open a terminal in F:\Projects\vs2026\Z098-INVedit
+    and type:   dotnet build INVedit.sln
+ 2. Notepad and File Explorer.
+ 3. A COPY of a test .inv file or level.dat. Never use a world you care about.
+ 4. The settings file:  %APPDATA%\INVedit\settings.ini
+    (paste that into the File Explrer address bar). It is created the first
+    time you click OK in the Settings window.
+
+
+PART A: FONT SIZE
+=================
+
+STEP 1  Setup (not a test, not in the results table)
+  a. Close INVedit if it is open.
+  b. Delete %APPDATA%\INVedit\settings.ini if it exists.
+  c. Start INVedit.exe.
+  d. Open your copy of the test .inv or level.dat so a tab with slots shows.
+  EXPECT: the program opens at the defaults (font 12, scale 100 percent) and
+          the file shows its slots.
+
+STEP 2  Open the Settings window
+  a. Click the toolbar button "Settings" (right side of the toolbar).
+  EXPECT: a small Settings window opens. It has a font size box showing 12, a
+          scale drop-down showing 100, a "Reset to defaults" button, OK and
+          Cancel. All text is readable and nothing is cut off.
+  b. Click Cancel to close it.
+
+STEP 3  Font size 16
+  a. Click Settings. Type 16 in the font size box. Click OK.
+  b. Look at the main window and the tab.
+  c. Click a slot that holds an item. If every slot is empty, pick an item
+     from the list on the right and add it to a slot, then click that slot.
+  d. Click the toolbar button "Item Editor". Look at it. Close it.
+  e. Click "Enchantment Editor". Look at it. Close it.
+  f. Click "Book Editor". It needs a written book in the selected slot.
+     No book? Skip this action and write "no book" in Notes.
+  g. Click "About". Look at it. Close it.
+  EXPECT: text in every window is larger than at 12. Windows grow so no text
+          is clipped, overlapped or hidden behind another control. In the
+          Enchantment Editor the "Name" and "Level" column headings and all
+          entries are fully visible.
+
+STEP 4  Font size 24 and the limits
+  a. Click Settings. Type 24 in the font size box. Click OK.
+  b. Repeat actions d to g of step 3 (open each editor and About).
+  c. Click Settings. Type 40 in the font size box. Click OK or press Tab.
+  d. Click Settings again and read the font size box.
+  e. Type 3 in the font size box. Click OK or press Tab. Read the box again.
+  EXPECT: at 24 the text is larger again, nothing clipped or overlapping, and
+          the main window stays on the screen. If your screen is too small,
+          Settings shows a note saying how much of the requested size was
+          applied; text and layout shrink together (that is correct).
+          Typing 40 ends up as 32. Typing 3 ends up as 8.
+
+
+PART B: SCALE PRESETS
+=====================
+
+STEP 5  Walk through the presets
+  a. Click Settings. Set the font size to 12. Click OK.
+  b. Click Settings. Choose 125 in the scale drop-down. Click OK. Look at the
+     main window.
+  c. Repeat b for 150, then 200, then 250, then 300.
+  d. Click Settings. Choose 100. Click OK. Look at the main window.
+  e. Click Settings. Click OK again with 100 unchanged. Look at the window.
+  EXPECT: text grows with each preset (12 pt at 100, 15 at 125, 18 at 150,
+          24 at 200, 30 at 250, 36 at 300). Slots, toolbar buttons, icons
+          and tab headers grow in step with it.
+          The main window cannot be larger than the screen. On a 1920x1080
+          screen the biggest presets (about 250 and 300) may look the same
+          as each other. That is correct; Settings then shows a note with
+          the percent applied.
+          FAIL only if 125, 150 or 200 do not get larger, or anything is
+          clipped or overlapping.
+          Choosing 100 returns to exactly the starting size. Clicking OK
+          again with the same value must NOT make the window grow.
+
+STEP 6  Sharp item images and text
+  a. Click Settings. Choose 200. Click OK.
+  b. Look closely at several item images in the slots.
+  c. Look closely at the item group buttons and the toolbar icons.
+  d. Look at the count numbers on stacked items.
+  e. Look at the durability bar under a damaged tool (if you have one).
+  f. Look at the selected-slot outline, and an enchanted item if you have one.
+  g. Repeat a quick look at 125 and at 300.
+  EXPECT: item images are sharp, blocky pixel art with hard edges, NOT blurry
+          or smooth. Count numbers are larger and readable. The durability
+          bar is larger and drawn cleanly. The selection outline and the
+          enchanted-item shine scale with the slot.
+
+STEP 7  Extreme combination
+  a. Click Settings. Set the font size to 32 and the scale to 300. Click OK.
+  b. Click Settings. Read the note and check OK and Cancel can be clicked.
+  c. Click Cancel.
+  d. Select an item. Click "Enchantment Editor". Look at it. Close it.
+  e. Click Settings. Set the font size to 12 and the scale to 100. Click OK.
+  EXPECT: the program does not crash and no window runs off the screen. The
+          main window is limited to the screen, so the layout may be smaller
+          than requested and Settings shows a note saying so. No text is
+          cut off in Settings; OK and Cancel can both be reached. In the
+          Enchantment Editor the "Name" and "Level" columns are not clipped.
+
+
+PART C: EDITING AT A LARGE SCALE
+================================
+
+STEP 8  Drag and drop
+  a. Click Settings. Set the font size to 12 and the scale to 200. Click OK.
+  b. Drag an item from one slot to a different slot. Release the mouse.
+  c. Drag an item onto the delete slot. Release the mouse.
+  EXPECT: the drag starts from the slot you grabbed and drops into the slot
+          under the pointer (not one slot off). The delete slot removes the
+          item. The items you see afterwards match what you did.
+
+STEP 9  Open and save a copy
+  a. Keep the scale at 200 percent.
+  b. In your test copy of the .inv or level.dat, change one item (for
+     example change a count).
+  c. Click Save. In the Save window type a NEW file name ending in .inv
+     (for example scaletest.inv) and click Save.
+     Note: INVedit cannot create a new .dat file. Always use a new .inv name,
+     even if you opened a level.dat or playerdata .dat.
+  d. Close that tab.
+  e. Open scaletest.inv.
+  EXPECT: no error dialog. scaletest.inv opens and shows your change.
+          The original test file is untouched.
+
+
+PART D: THE SETTINGS FILE
+=========================
+
+STEP 10  Settings persist
+  a. Click Settings. Set font size 16 and scale 150. Click OK.
+  b. Move the main window to a different place on the screen.
+  c. Close INVedit completely.
+  d. Open %APPDATA%\INVedit\settings.ini in Notepad. Read it. Close Notepad.
+  e. Start INVedit.exe again.
+  f. Click Settings. Read the font size and scale. Click Cancel.
+  EXPECT: settings.ini has the lines FontSize=16 and UiScalePercent=150 (and
+          window position and size lines). INVedit opens at font 16 and 150
+          percent, Settings shows 16 and 150, and the window opens on the
+          screen where you left it. Only the position is restored; the size
+          follows the font size and scale.
+
+STEP 11  Cancel does not change anything
+  a. Note how the program looks now. Note the contents of settings.ini.
+  b. Click Settings. Change the font size and the scale. Do NOT click OK.
+  c. Click Cancel.
+  EXPECT: the program looks exactly as before and settings.ini is unchanged.
+
+STEP 12  Reset to defaults
+  a. Click Settings. Click "Reset to defaults".
+  b. Read the font size box and the scale drop-down.
+  c. Click OK.
+  d. Open settings.ini in Notepad and read it. Close Notepad.
+  EXPECT: after Reset the font size box shows 12 and the scale shows 100.
+          After OK the program returns to the default look and settings.ini
+          shows FontSize=12 and UiScalePercent=100.
+
+STEP 13  Missing settings file
+  a. Close INVedit.
+  b. Delete %APPDATA%\INVedit\settings.ini.
+  c. Start INVedit.exe.
+  EXPECT: the program starts normally at font 12 and 100 percent, with no
+          error dialog.
+
+STEP 14  Corrupt settings file
+  a. Close INVedit.
+  b. Open settings.ini in Notepad. Delete everything and type these lines:
+         hello there
+         FontSize=banana
+         UiScalePercent=-5
+     Save and close Notepad.
+  c. Start INVedit.exe. Click Settings and read the values. Click Cancel.
+  d. Close INVedit.
+  e. Open settings.ini again. Replace everything with the single line:
+         FontSize=500
+     Save and close Notepad.
+  f. Start INVedit.exe. Click Settings and read the font size. Click Cancel.
+  g. Close INVedit. Delete settings.ini.
+  EXPECT: no crash and no crash dialog. After c the values are the defaults
+          (12 and 100). After f the font size is 32 (the largest allowed).
+          The log file (see the diagnostics guide in git history, or look in
+          %LOCALAPPDATA%\INVedit\logs) has a warning about the invalid
+          settings file.
+
+
+RESULTS
+=======
+Write Pass, Fail or Skipped for each step, and notes for any Fail. Then tell
+Claude the results (or just the failing step numbers) so they can be fixed
+and re-tested.
+
+  Step  What it checks                                  Result    Notes
+  ----  ----------------------------------------------  --------  -----
+   2    Settings window opens, readable                 ________  _____
+   3    Font 16 on all windows, no clipping             ________  _____
+   4    Font 24 and limits 8 to 32                      ________  _____
+   5    Each preset scales the layout, no compounding   ________  _____
+   6    Sharp item images, count text, durability bar   ________  _____
+   7    Font 32 at 300 percent fits and works           ________  _____
+   8    Drag and drop between slots and onto delete     ________  _____
+   9    Open and save a copy at 200 percent             ________  _____
+  10    Settings persist after restart                  ________  _____
+  11    Cancel changes nothing                          ________  _____
+  12    Reset to defaults                               ________  _____
+  13    Missing settings.ini gives defaults             ________  _____
+  14    Corrupt settings.ini does not crash             ________  _____
+
+Tester and date: ____________________

@@ -99,7 +99,7 @@ See `TESTING_WORKFLOW.md` in the solution folder for comprehensive testing guida
 The testing approach includes:
 - No tests exist yet.
 - A test project, fixture NBT files (real-format files for each supported Minecraft version), and test scripts under `tests/` are planned.
-- Human test plans go under `tests/human/` (see TESTING_WORKFLOW.md).
+- The single living human test guide is `tests/human/TEST-GUIDE.txt`, rewritten for the feature under test (see TESTING_WORKFLOW.md).
 - The build/test location is an open decision (TBD — pending approved update plan).
 
 Key principle: Tests must pass before moving to the next step. Sonnet manages testing tasks, delegating to Haiku (simple), Sonnet (complex), and Opus (strategy, difficult cases) agents based on complexity.

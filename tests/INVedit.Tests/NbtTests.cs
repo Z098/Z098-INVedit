@@ -737,7 +737,7 @@ namespace INVedit.Tests
 					any = true;
 					yield return new object[] { f };
 				}
-			// No fixtures captured yet (tests/human/00-capture-fixtures.md pending): one placeholder row.
+			// No fixtures captured yet (fixture capture pending, see ROADMAP.md Phase 0): one placeholder row.
 			if (!any) yield return new object[] { null };
 		}
 

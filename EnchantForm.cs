@@ -6,8 +6,13 @@ using Minecraft.NBT;
 
 namespace INVedit
 {
-    public partial class EnchantForm : Form
+    public partial class EnchantForm : Form, IScalable
     {
+        // Design widths of the two columns. ColumnHeader is not a Control, so UiScaler cannot
+        // reach it; the widths are always scaled from these, never from the current widths.
+        int baseNameWidth = -1, baseLevelWidth = -1;
+        bool scalingColumns;
+
         ItemSlot slot;
         Dictionary<string, Tuple<NbtTag, ListViewItem>> enchantments = new Dictionary<string, Tuple<NbtTag, ListViewItem>>();
 
@@ -15,6 +20,7 @@ namespace INVedit
         {
             InitializeComponent();
             editId.Text = "";
+            UiScaler.Attach(this);
         }
 
         protected override void OnShown(EventArgs e)
@@ -270,8 +276,26 @@ namespace INVedit
             DeselectEnchantment();
         }
 
+        /// <summary>Called by <see cref="UiScaler"/>: scales the list column widths from the design widths.</summary>
+        public void ApplyScale(double factor)
+        {
+            if (baseNameWidth < 0)
+            {
+                baseNameWidth = headerName.Width;
+                baseLevelWidth = headerLevel.Width;
+            }
+            scalingColumns = true;
+            try
+            {
+                headerName.Width = ScaleCalculator.Scale(baseNameWidth, factor);
+                headerLevel.Width = ScaleCalculator.Scale(baseLevelWidth, factor);
+            }
+            finally { scalingColumns = false; }
+        }
+
         void BoxEnchantmentsColumnWidthChanging(object sender, ColumnWidthChangingEventArgs e)
         {
+            if (scalingColumns) return;
             e.Cancel = true;
             e.NewWidth = boxEnchantments.Columns[e.ColumnIndex].Width;
         }
