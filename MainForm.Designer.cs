@@ -42,6 +42,7 @@ namespace INVedit
             this.btnOpen = new System.Windows.Forms.ToolStripSplitButton();
             this.btnSave = new System.Windows.Forms.ToolStripSplitButton();
             this.btnAbout = new System.Windows.Forms.ToolStripButton();
+            this.btnDiagnostics = new System.Windows.Forms.ToolStripButton();
             this.toolStripSeparator1 = new System.Windows.Forms.ToolStripSeparator();
             this.btnReload = new System.Windows.Forms.ToolStripButton();
             this.btnCloseTab = new System.Windows.Forms.ToolStripButton();
@@ -67,6 +68,7 @@ namespace INVedit
             this.btnOpen,
             this.btnSave,
             this.btnAbout,
+            this.btnDiagnostics,
             this.toolStripSeparator1,
             this.btnReload,
             this.btnCloseTab,
@@ -127,6 +129,15 @@ namespace INVedit
             this.btnAbout.Size = new System.Drawing.Size(23, 22);
             this.btnAbout.Text = "About";
             this.btnAbout.Click += new System.EventHandler(this.BtnAboutClick);
+            // 
+            // btnDiagnostics
+            // 
+            this.btnDiagnostics.Alignment = System.Windows.Forms.ToolStripItemAlignment.Right;
+            this.btnDiagnostics.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Text;
+            this.btnDiagnostics.Name = "btnDiagnostics";
+            this.btnDiagnostics.Size = new System.Drawing.Size(120, 22);
+            this.btnDiagnostics.Text = "Copy diagnostics report";
+            this.btnDiagnostics.Click += new System.EventHandler(this.BtnDiagnosticsClick);
             // 
             // toolStripSeparator1
             // 
@@ -299,6 +310,7 @@ namespace INVedit
 		private System.Windows.Forms.ToolStripSeparator toolStripSeparator2;
 		private System.Windows.Forms.ToolStripLabel labelVersion;
 		private System.Windows.Forms.ToolStripButton btnAbout;
+		private System.Windows.Forms.ToolStripButton btnDiagnostics;
 		private System.Windows.Forms.TextBox boxSearch;
 		private System.Windows.Forms.ToolStripProgressBar barUpdate;
 		private System.Windows.Forms.ToolStripButton btnUpdate;

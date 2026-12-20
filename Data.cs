@@ -22,6 +22,9 @@ namespace INVedit
         public static int version = int.MinValue;
         public static string mcVersion = "";
 
+        /// <summary>When true (headless self test), parse errors are thrown instead of shown in a dialog.</summary>
+        public static bool Headless;
+
         public static void Init(string path)
         {
             ResourceManager resources = new ResourceManager("INVedit.Resources", typeof(Data).Assembly);
@@ -184,7 +187,10 @@ namespace INVedit
                 }
                 catch (Exception e)
                 {
-                    if (MessageBox.Show("Error at line " + i + ": " + e.Message, "Warning",
+                    Logger.Error("items.txt error at line " + i, e);
+                    if (Headless)
+                        throw new DataException("items.txt error at line " + i + ": " + e.Message);
+                    if (MessageBox.Show("Error at line " + i + ": " + e.Message + "\n\nDetails were saved to the log file:\n" + Logger.CurrentLogPath, "Warning",
                                         MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) == DialogResult.Cancel)
                         return;
                 }

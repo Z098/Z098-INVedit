@@ -32,7 +32,7 @@ namespace INVedit
 				buf = Marshal.AllocHGlobal(8192);
 				if (uname(buf) == 0)
 					if (Marshal.PtrToStringAnsi(buf) == "Darwin") return true;
-			} catch {  }
+			} catch (Exception ex) { Logger.Info("uname unavailable: " + ex.GetType().Name); }
 			finally { if (buf != IntPtr.Zero) Marshal.FreeHGlobal(buf); }
 			return false;
 		}

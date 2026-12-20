@@ -38,6 +38,7 @@ namespace INVedit
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
+            LostFocus -= OnLostFocus;
             LostFocus += OnLostFocus;
             if (Item == null) return;
             switch (e.Button)
@@ -154,9 +155,10 @@ namespace INVedit
                 }
                 else Item.Slot = Slot;
             }
+            LostFocus -= OnLostFocus;
             LostFocus += OnLostFocus;
             try { Changed(false); }
-            catch (Exception ex) { MessageBox.Show(ex.ToString()); }
+            catch (Exception ex) { Diagnostics.ShowError("Could not update the item.", ex); }
             Focus();
         }
 

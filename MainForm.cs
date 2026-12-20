@@ -104,7 +104,7 @@ namespace INVedit
                 if (tag.Name != "Inventory") { throw new Exception("Can't find Inventory tag."); }
                 Inventory.Load(tag, page.slots);
             }
-            catch (Exception ex) { MessageBox.Show(ex.ToString(), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+            catch (Exception ex) { Diagnostics.ShowError("Could not complete the operation.", ex); }
         }
 
         void Save(Page page, string file)
@@ -153,7 +153,7 @@ namespace INVedit
                 page.changed = false;
                 btnReload.Enabled = true;
             }
-            catch (Exception ex) { MessageBox.Show(ex.ToString(), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+            catch (Exception ex) { Diagnostics.ShowError("Could not complete the operation.", ex); }
         }
 
         protected override void OnDragEnter(DragEventArgs e)
@@ -311,7 +311,7 @@ namespace INVedit
                 Open(page, page.file);
                 page.ItemChanged(false);
             }
-            catch (Exception ex) { MessageBox.Show(ex.ToString(), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+            catch (Exception ex) { Diagnostics.ShowError("Could not complete the operation.", ex); }
         }
 
         void BtnCloseTabClick(object sender, EventArgs e)
@@ -383,6 +383,17 @@ namespace INVedit
                 editForm.Update(slot);
             if (itemDataForm != null)
                 itemDataForm.Update(slot);
+        }
+
+        void BtnDiagnosticsClick(object sender, EventArgs e)
+        {
+            try
+            {
+                Clipboard.SetText(Diagnostics.BuildReport());
+                MessageBox.Show("Diagnostics report copied to the clipboard.\nLog file: " + Logger.CurrentLogPath,
+                                "Diagnostics", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (Exception ex) { Diagnostics.ShowError("Could not copy the diagnostics report.", ex); }
         }
 
         void BtnAboutClick(object sender, EventArgs e)
@@ -564,7 +575,8 @@ namespace INVedit
                 btnUpdate.Text = "Download";
                 btnUpdate.Enabled = true;
                 barUpdate.Visible = false;
-                throw e.Error;
+                Diagnostics.ShowError("The update download failed.", e.Error);
+                return;
             }
             files.Add(e.Result);
             ++current;
@@ -585,7 +597,7 @@ namespace INVedit
         {
             string backup = Path.ChangeExtension(file, Path.GetExtension(file) + ".backup");
             if (File.Exists(backup))
-                try { File.Delete(backup); } catch { return; }
+                try { File.Delete(backup); } catch (Exception ex) { Logger.Write("WARN", "Could not delete old backup", ex); return; }
             File.Copy(file, backup);
         }
     }

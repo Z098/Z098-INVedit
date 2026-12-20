@@ -88,7 +88,7 @@
   <!-- Include files (images and textures) copied to output -->
   <ItemGroup>
     <None Remove="include\**\*" />
-    <Content Include="include\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="include\**\*" Link="%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- Special .mcmeta files -->
