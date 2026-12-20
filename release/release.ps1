@@ -74,6 +74,7 @@ try {
     if (-not (Test-Path -LiteralPath $exe)) { Stop-Gate 'build' "$exe was not produced." }
     $fv = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($exe).FileVersion
     if ($fv -notlike "$Version*") { Stop-Gate 'build' "built exe has version $fv, expected $Version." }
+    Assert-ReleaseExeVersion -ExePath $exe -Version $Version
 
     # ---- gate 5a: full automated test suite on the release build ----
     Write-RelLog 'running tests/run-tests.ps1 -Configuration Release'

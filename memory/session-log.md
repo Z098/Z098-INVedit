@@ -144,3 +144,8 @@
 - NOTE: in the shared working tree the test host crashed after CountFontTests (another agent's in-progress Part2/Scaling tests); the gate correctly reported FAILED. Not caused by the release work.
 - STILL NEEDED before v1.1.0 can be released (user asked for it): (1) set user env var GITHUB_TOKEN (RELEASE_WORKFLOW.md "Token setup"); (2) a review record reviews/<date>-<scope>-<sha>.md with Verdict: APPROVED for the release commit; (3) tests/human/release-v1.1.0.md with every step Pass (or a written waiver); (4) fix the test host crash; (5) release notes approval; (6) the user explicitly asking for the release. First real run needs the workflow to be on master (push) before dispatch; the script pushes first.
 - User note not built: test builds should get a "-dev#" suffix; the release script only accepts MAJOR.MINOR.PATCH.
+
+## 2026-12-20 - '-dev#' test-build suffix built
+- Crash after CountFontTests NOT reproduced: 245 passed in 3 consecutive run-tests runs on a clean tree (it was another agent's in-progress edits).
+- INVedit.csproj StampVersion/AddVersionStamp targets write obj/<cfg>/net481/VersionStamp.g.cs (AssemblyInformationalVersion). Debug: 1.1.0-dev<N>, N from gitignored .devbuild at the repo root, incremented only when sources changed (not on up-to-date or design-time builds; missing/corrupt file restarts at 1). Release: plain 1.1.0.
+- VersionInfo.cs (Version, InformationalVersion, IsDevBuild) used by About, diagnostics report, log header, --selftest log. release.ps1 gate Assert-ReleaseExeVersion refuses a '-dev' or non-matching exe. Tests: 260 xUnit + 54 release self-tests pass in Debug and Release.

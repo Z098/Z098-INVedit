@@ -11,7 +11,7 @@ namespace INVedit
 		public AboutForm()
 		{
 			InitializeComponent();
-			label1.Text = label1.Text.Replace("{version}", Assembly.GetExecutingAssembly().GetName().Version.ToString(3));
+			label1.Text = label1.Text.Replace("{version}", VersionInfo.InformationalVersion);
 			UiScaler.Attach(this);
 		}
 		

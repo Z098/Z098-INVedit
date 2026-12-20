@@ -361,6 +361,29 @@ Test-Case 'release.ps1 (real run) with a review but no human record stops at the
     Assert-True ($res.ExitCode -ne 0 -and $res.Output -like '*GATE FAILED [[]human-tests[]]*') "exit $($res.ExitCode): $($res.Output)"
 }
 
+# ---- gate: dev builds are refused ----
+function New-StampedExe([string]$Informational) {
+    $f = Join-Path $tmpRoot ([guid]::NewGuid().ToString('N') + '.exe')
+    $src = "using System.Reflection; [assembly: AssemblyInformationalVersion(`"$Informational`")] class P { static void Main() {} }"
+    Add-Type -TypeDefinition $src -OutputAssembly $f -OutputType ConsoleApplication
+    return $f
+}
+Test-Case 'refuses an exe whose version has a -dev suffix' {
+    $e = New-StampedExe '1.1.0-dev7'
+    Expect-Gate { Assert-ReleaseExeVersion -ExePath $e -Version '1.1.0' } 'dev-build' 'dev build'
+}
+Test-Case 'refuses an exe whose version differs from the release version' {
+    $e = New-StampedExe '1.0.9'
+    Expect-Gate { Assert-ReleaseExeVersion -ExePath $e -Version '1.1.0' } 'dev-build' 'expected exactly'
+}
+Test-Case 'accepts an exe whose version is exactly the release version' {
+    $e = New-StampedExe '1.1.0'
+    Assert-ReleaseExeVersion -ExePath $e -Version '1.1.0'
+}
+Test-Case 'refuses a missing exe' {
+    Expect-Gate { Assert-ReleaseExeVersion -ExePath (Join-Path $tmpRoot 'nope.exe') -Version '1.1.0' } 'dev-build' 'not found'
+}
+
 # ---- cleanup and summary ----
 $env:GITHUB_TOKEN = $savedToken
 try { Remove-Item -LiteralPath $tmpRoot -Recurse -Force -ErrorAction SilentlyContinue } catch { }

@@ -21,7 +21,7 @@ namespace INVedit
 			
 			CommandLineArgs cmd = CommandLine.Parse(args);
 			if (cmd.LogPath != null) Logger.FileOverride = cmd.LogPath;
-			Logger.Info("INVedit starting, version " + Assembly.GetExecutingAssembly().GetName().Version);
+			Logger.Info("INVedit starting, version " + VersionInfo.InformationalVersion);
 			
 			// Headless modes run before any window opens.
 			if (cmd.SelfTest) { Environment.Exit(Diagnostics.RunSelfTest() ? 0 : 1); return; }

@@ -107,6 +107,38 @@
     <PackageReference Include="System.Resources.Extensions" Version="8.0.0" />
   </ItemGroup>
 
+
+  <!-- Version stamp. Release builds get AssemblyInformationalVersion = AssemblyVersion (e.g. 1.1.0).
+       Debug/test builds get a "-dev<N>" suffix (e.g. 1.1.0-dev7); N is a counter kept in the untracked, gitignored
+       file .devbuild at the repository root. It is incremented only when this target runs, that is when the sources
+       changed since the last build (not on an up-to-date build, not on design-time builds). A missing or corrupt
+       counter file restarts at 1. -->
+  <Target Name="StampVersion"
+          Inputs="@(Compile);$(MSBuildProjectFullPath);Properties\AssemblyInfo.cs"
+          Outputs="$(IntermediateOutputPath)VersionStamp.g.cs"
+          Condition="'$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <StampBaseVersion>$([System.Text.RegularExpressions.Regex]::Replace($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\Properties\AssemblyInfo.cs')), '(?s)^.*AssemblyVersion\(\x22([^\x22]+)\x22\).*$', '$1'))</StampBaseVersion>
+      <StampCounterFile>$(MSBuildProjectDirectory)\.devbuild</StampCounterFile>
+      <StampCounterText Condition="Exists('$(StampCounterFile)')">$([System.IO.File]::ReadAllText('$(StampCounterFile)').Trim())</StampCounterText>
+      <StampCounter Condition="'$(StampCounterText)' != '' and $([System.Text.RegularExpressions.Regex]::IsMatch('$(StampCounterText)', '^[0-9]{1,9}$'))">$(StampCounterText)</StampCounter>
+      <StampCounter Condition="'$(StampCounter)' == ''">0</StampCounter>
+      <StampInfoVersion>$(StampBaseVersion)</StampInfoVersion>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+      <StampCounter>$([MSBuild]::Add($(StampCounter), 1))</StampCounter>
+      <StampInfoVersion>$(StampBaseVersion)-dev$(StampCounter)</StampInfoVersion>
+    </PropertyGroup>
+    <WriteLinesToFile Condition="'$(Configuration)' == 'Debug'" File="$(StampCounterFile)" Lines="$(StampCounter)" Overwrite="true" ContinueOnError="true" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)VersionStamp.g.cs" Lines="[assembly: System.Reflection.AssemblyInformationalVersion(&quot;$(StampInfoVersion)&quot;)]" Overwrite="true" />
+  </Target>
+
+  <Target Name="AddVersionStamp" DependsOnTargets="StampVersion" BeforeTargets="CoreCompile" Condition="'$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)VersionStamp.g.cs" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="PostBuild" AfterTargets="Build">
     <Exec Command="if exist &quot;$(ProjectDir)include&quot; (xcopy /e /q /y &quot;$(ProjectDir)include\*&quot; &quot;$(TargetDir)&quot;)" />
   </Target>

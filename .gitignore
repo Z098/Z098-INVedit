@@ -43,3 +43,6 @@ tests/fixtures-private/
 # Release script output and logs
 release/logs/
 release/out/
+
+# Dev build counter (see INVedit.csproj StampVersion)
+.devbuild

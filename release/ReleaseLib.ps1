@@ -403,3 +403,15 @@ function Wait-ReleaseWorkflow {
     }
     throw "timed out waiting for the workflow run (run id: $runId). The release stays a draft; check the Actions tab."
 }
+
+# ---------- gate: a release must never ship a dev build ----------
+
+function Assert-ReleaseExeVersion {
+    # The built exe's informational (product) version must be exactly the release version: no "-dev<N>" suffix.
+    param([string]$ExePath, [string]$Version)
+    if (-not (Test-Path -LiteralPath $ExePath)) { Stop-Gate 'dev-build' "$ExePath not found." }
+    $pv = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($ExePath).ProductVersion
+    if ($pv -like '*-dev*') { Stop-Gate 'dev-build' "the built exe is a dev build ($pv). Releases must be built with -c Release (no -dev suffix)." }
+    if ($pv -ne $Version) { Stop-Gate 'dev-build' "the built exe reports product version '$pv', expected exactly $Version." }
+    Write-RelLog "built exe version $pv (no dev suffix)"
+}

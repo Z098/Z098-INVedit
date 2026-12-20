@@ -16,7 +16,7 @@ namespace INVedit
         {
             StringBuilder sb = new StringBuilder();
             sb.AppendLine("INVedit diagnostics report");
-            sb.AppendLine("App version: " + Assembly.GetExecutingAssembly().GetName().Version);
+            sb.AppendLine("App version: " + VersionInfo.InformationalVersion);
             sb.AppendLine(".NET runtime: " + Environment.Version);
             sb.AppendLine("OS: " + Environment.OSVersion + (Environment.Is64BitOperatingSystem ? " (64-bit)" : " (32-bit)"));
             sb.AppendLine("Working directory: " + Logger.Scrub(Directory.GetCurrentDirectory()));
@@ -32,6 +32,7 @@ namespace INVedit
         public static bool RunSelfTest()
         {
             bool ok = true;
+            Logger.Info("selftest version " + VersionInfo.InformationalVersion);
             ok &= Check("logger can write", () =>
             {
                 if (!Logger.Write("INFO", "selftest start", null)) throw new IOException("Cannot write " + Logger.CurrentLogPath);
