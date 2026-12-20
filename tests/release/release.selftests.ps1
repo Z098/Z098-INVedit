@@ -10,10 +10,9 @@ $releaseDir = Join-Path $repoRoot 'release'
 $tmpRoot = Join-Path ([IO.Path]::GetTempPath()) ('invedit-reltest-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $tmpRoot | Out-Null
 $script:pass = 0; $script:fail = 0
-$savedToken = $env:GITHUB_TOKEN
 
 function Test-Case([string]$Name, [scriptblock]$Body) {
-    $script:Rel.DryRun = $false; $script:Rel.NetworkCalls = 0; $script:Rel.Transport = $null; $script:Rel.GitNetwork = $null; $script:Rel.LogFile = $null
+    $script:Rel.DryRun = $false; $script:Rel.NetworkCalls = 0; $script:Rel.Gh = $null; $script:Rel.GhFound = $null; $script:Rel.GitNetwork = $null; $script:Rel.LogFile = $null
     try { & $Body; $script:pass++; Write-Host "  PASS  $Name" }
     catch { $script:fail++; Write-Host "  FAIL  $Name -> $($_.Exception.Message)" }
 }
@@ -198,64 +197,127 @@ Test-Case 'a real child process that passes is accepted' {
     Assert-TestResult -Name 'suite' -ExitCode $res.ExitCode -Output $res.Output -PassPattern '(?m)^RESULT: PASSED total=[1-9]\d*\s*$'
 }
 
-# ---- dry run: no network ----
-Test-Case 'DryRun makes no network call (every network step is a no-op)' {
+# ---- gh helpers for the tests: a mock gh runner; nothing here ever starts the real gh ----
+function Gh-Ok([string]$Out = '')  { [pscustomobject]@{ ExitCode = 0; Output = $Out } }
+function Gh-Err([string]$Out = '') { [pscustomobject]@{ ExitCode = 1; Output = $Out } }
+$script:okStatus = "github.com`n  Logged in to github.com account someone (keyring)`n  - Token: gho_************************************`n  - Token scopes: 'gist', 'read:org', 'repo', 'workflow'"
+
+# ---- dry run: no network, no gh write ----
+Test-Case 'DryRun makes no gh or git call at all (every network step is a no-op)' {
     $calls = New-Object System.Collections.ArrayList
     $script:Rel.DryRun = $true
-    $script:Rel.Transport = { param($m, $u, $h, $b, $f, $c) [void]$calls.Add("$m $u"); @{ Status = 200; Content = '{}' } }
+    $script:Rel.GhFound = $true
+    $script:Rel.Gh = { param($a) [void]$calls.Add('gh ' + ($a -join ' ')); [pscustomobject]@{ ExitCode = 0; Output = '{}' } }
     $script:Rel.GitNetwork = { param($repo, $a) [void]$calls.Add('git'); [pscustomobject]@{ ExitCode = 0; Output = '' } }
     $r = New-TestRepo
+    Assert-GhReady
     Assert-VersionAndTag -Repo $r -Version '1.1.0'
     [void](Get-ReleaseNotes -Slug 'o/r' -Version '1.1.0' -NotesFile $null)
     Assert-NoExistingRelease -Slug 'o/r' -Version '1.1.0'
     Push-ReleaseCommit -Repo $r | Out-Null
     New-DraftRelease -Slug 'o/r' -Version '1.1.0' -Sha ('a' * 40) -Notes 'n' | Out-Null
-    Add-ReleaseAsset -Slug 'o/r' -Release $null -File 'x.zip' | Out-Null
+    Add-ReleaseAsset -Slug 'o/r' -Tag 'v1.1.0' -File 'x.zip' | Out-Null
     Start-ReleaseWorkflow -Slug 'o/r' -Version '1.1.0' -ReleaseId 1 | Out-Null
     Wait-ReleaseWorkflow -Slug 'o/r' -Since (Get-Date) | Out-Null
-    Assert-True ($calls.Count -eq 0) "network calls were made: $($calls -join '; ')"
+    Assert-True ($calls.Count -eq 0) "calls were made: $($calls -join '; ')"
     Assert-True ($script:Rel.NetworkCalls -eq 0) 'NetworkCalls counter is 0'
 }
 Test-Case 'DryRun: the low-level network functions refuse outright' {
     $script:Rel.DryRun = $true
-    $env:GITHUB_TOKEN = 'ghp_selftest_token_value'
-    $threw = $false; try { Invoke-GitHubApi -Method GET -Uri 'https://api.github.com/x' } catch { $threw = $true }
-    Assert-True $threw 'Invoke-GitHubApi must throw in dry-run'
-    $threw = $false; try { Invoke-GitNetwork -Repo $tmpRoot -GitArgs @('push') } catch { $threw = $true }
-    Assert-True $threw 'Invoke-GitNetwork must throw in dry-run'
-    $env:GITHUB_TOKEN = $savedToken
+    $hit = $false; $script:Rel.Gh = { param($a) $script:hit = $true; Gh-Ok }
+    foreach ($b in @({ Invoke-GitHubApi -Method GET -Path 'repos/o/r' }, { Invoke-GhNetwork -GhArgs @('release', 'create', 'v1') }, { Invoke-GitNetwork -Repo $tmpRoot -GitArgs @('push') })) {
+        $threw = $false; try { & $b } catch { $threw = $true }
+        Assert-True $threw "must throw in dry-run: $b"
+    }
+    Assert-True (-not $hit) 'gh runner was never reached'
 }
 
-# ---- first release paths ----
-Test-Case 'first release: notes cover all closed issues; no previous release does not error' {
-    $env:GITHUB_TOKEN = 'ghp_selftest_token_value'
-    $uris = New-Object System.Collections.ArrayList
-    $script:Rel.Transport = {
-        param($m, $u, $h, $b, $f, $c)
-        [void]$uris.Add($u)
-        if ($u -like '*/releases/latest') { return @{ Status = 404; Content = '{"message":"Not Found"}' } }
-        if ($u -like '*/issues*') { return @{ Status = 200; Content = '[{"number":3,"title":"Fix book","closed_at":"2026-01-01T00:00:00Z"},{"number":4,"title":"A PR","pull_request":{"url":"x"},"closed_at":"2026-01-02T00:00:00Z"}]' } }
-        return @{ Status = 500; Content = 'unexpected' }
+# ---- gh pre-flight gate ----
+Test-Case 'gh missing from PATH is refused with install and login guidance (real run and dry-run)' {
+    $script:Rel.GhFound = $false
+    Expect-Gate { Assert-GhReady } 'gh' 'gh auth login'
+    $script:Rel.DryRun = $true
+    Expect-Gate { Assert-GhReady } 'gh' 'cli.github.com'
+}
+Test-Case 'gh not logged in is refused and tells the user to run gh auth login' {
+    $script:Rel.GhFound = $true
+    $script:Rel.Gh = { param($a) Gh-Err 'You are not logged into any GitHub hosts. To log in, run: gh auth login' }
+    Expect-Gate { Assert-GhReady } 'gh-auth' 'gh auth login'
+}
+Test-Case 'a token without the workflow scope is refused with the refresh command' {
+    $script:Rel.GhFound = $true
+    $script:Rel.Gh = { param($a) Gh-Ok "  - Token scopes: 'gist', 'read:org', 'repo'" }
+    Expect-Gate { Assert-GhReady } 'gh-scopes' 'gh auth refresh -s workflow'
+}
+Test-Case 'a token without the repo scope is refused' {
+    $script:Rel.GhFound = $true
+    $script:Rel.Gh = { param($a) Gh-Ok "  - Token scopes: 'workflow'" }
+    Expect-Gate { Assert-GhReady } 'gh-scopes' 'gh auth refresh -s repo'
+}
+Test-Case 'a token with repo and workflow passes (quoted and unquoted scope lists)' {
+    $script:Rel.GhFound = $true
+    $script:Rel.Gh = { param($a) Gh-Ok $script:okStatus }
+    Assert-GhReady
+    $script:Rel.Gh = { param($a) Gh-Ok "Token scopes: gist, repo, workflow" }
+    Assert-GhReady
+}
+Test-Case 'scopes that cannot be determined only warn' {
+    $script:Rel.GhFound = $true
+    $script:Rel.LogFile = Join-Path $tmpRoot 'warn.log'
+    $script:Rel.Gh = { param($a) Gh-Ok "github.com`n  Logged in to github.com account someone (keyring)" }
+    Assert-GhReady
+    Assert-True ((Get-Content $script:Rel.LogFile -Raw) -like '*WARNING*scopes*') 'warning logged'
+}
+Test-Case 'the pre-flight only asks gh auth status and never logs its token line' {
+    $script:Rel.GhFound = $true
+    $seen = New-Object System.Collections.ArrayList
+    $script:Rel.LogFile = Join-Path $tmpRoot 'pre.log'
+    $script:Rel.Gh = { param($a) [void]$seen.Add($a -join ' '); Gh-Ok "Token: gho_abcdefghijklmnop123456`n  - Token scopes: 'repo', 'workflow'" }
+    Assert-GhReady
+    Assert-True ($seen.Count -eq 1 -and $seen[0] -eq 'auth status') "calls: $($seen -join ';')"
+    Write-RelLog 'oops gho_abcdefghijklmnop123456 and ghp_1234567890abcdef and github_pat_ABCDEF123456'
+    $t = Get-Content $script:Rel.LogFile -Raw
+    Assert-True ($t -notlike '*abcdefghijklmnop*' -and $t -notlike '*1234567890abcdef*' -and $t -notlike '*ABCDEF123456*') "log: $t"
+}
+Test-Case 'no GITHUB_TOKEN environment variable is needed anywhere in the pre-flight and notes paths' {
+    $saved = $env:GITHUB_TOKEN; $env:GITHUB_TOKEN = $null
+    try {
+        $script:Rel.GhFound = $true
+        $script:Rel.Gh = { param($a) if ($a[0] -eq 'auth') { Gh-Ok $script:okStatus } elseif ($a -join ' ' -like '*releases/latest*') { Gh-Err 'gh: Not Found (HTTP 404)' } else { Gh-Ok '[]' } }
+        Assert-GhReady
+        [void](Get-ReleaseNotes -Slug 'o/r' -Version '1.1.0' -NotesFile $null)
+    } finally { $env:GITHUB_TOKEN = $saved }
+}
+
+# ---- first release paths (all through gh) ----
+Test-Case 'first release: gh 404 on releases/latest means none; notes cover all closed issues' {
+    $calls = New-Object System.Collections.ArrayList
+    $script:Rel.Gh = {
+        param($a)
+        $j = $a -join ' '; [void]$calls.Add($j)
+        if ($j -like '*releases/latest*') { return (Gh-Err "{`"message`":`"Not Found`"}`ngh: Not Found (HTTP 404)") }
+        if ($j -like '*issues?*') { return (Gh-Ok '[{"number":3,"title":"Fix book","closed_at":"2026-01-01T00:00:00Z"},{"number":4,"title":"A PR","pull_request":{"url":"x"},"closed_at":"2026-01-02T00:00:00Z"}]') }
+        return (Gh-Err 'unexpected')
     }
     $n = Get-ReleaseNotes -Slug 'o/r' -Version '1.1.0' -NotesFile $null
     Assert-True ($n -like '*Issue #3: Fix book*' -and $n -like '*PR #4: A PR*') "notes: $n"
-    Assert-True (-not ($uris | Where-Object { $_ -like '*since=*' })) 'first release must not filter by since'
-    $env:GITHUB_TOKEN = $savedToken
+    Assert-True (-not ($calls | Where-Object { $_ -like '*since=*' })) 'first release must not filter by since'
+    Assert-True (-not ($calls | Where-Object { $_ -notlike 'api -X GET *' })) "only GETs: $($calls -join ';')"
 }
-Test-Case 'first release: empty issue list gives a plain note' {
-    $env:GITHUB_TOKEN = 'ghp_selftest_token_value'
-    $script:Rel.Transport = { param($m, $u, $h, $b, $f, $c) if ($u -like '*/latest') { @{ Status = 404; Content = '' } } else { @{ Status = 200; Content = '[]' } } }
-    $n = Get-ReleaseNotes -Slug 'o/r' -Version '1.1.0' -NotesFile $null
-    Assert-True ($n -eq 'Release v1.1.0.') "notes: $n"
-    $env:GITHUB_TOKEN = $savedToken
+Test-Case 'first release: "no releases found" text is also treated as none' {
+    $script:Rel.Gh = { param($a) if (($a -join ' ') -like '*latest*') { Gh-Err 'no releases found' } else { Gh-Ok '[]' } }
+    Assert-True ((Get-ReleaseNotes -Slug 'o/r' -Version '1.1.0' -NotesFile $null) -eq 'Release v1.1.0.') 'plain note'
+}
+Test-Case 'a gh failure other than 404 is NOT treated as "no release"' {
+    $script:Rel.Gh = { param($a) Gh-Err 'gh: Server Error (HTTP 500)' }
+    $threw = $false; try { [void](Get-ReleaseNotes -Slug 'o/r' -Version '1.1.0' -NotesFile $null) } catch { $threw = $true }
+    Assert-True $threw 'HTTP 500 must throw'
 }
 Test-Case 'later release: notes use the previous release date' {
-    $env:GITHUB_TOKEN = 'ghp_selftest_token_value'
-    $uris = New-Object System.Collections.ArrayList
-    $script:Rel.Transport = { param($m, $u, $h, $b, $f, $c) [void]$uris.Add($u); if ($u -like '*/latest') { @{ Status = 200; Content = '{"published_at":"2026-01-01T00:00:00Z"}' } } else { @{ Status = 200; Content = '[]' } } }
+    $calls = New-Object System.Collections.ArrayList
+    $script:Rel.Gh = { param($a) $j = $a -join ' '; [void]$calls.Add($j); if ($j -like '*/latest*') { Gh-Ok '{"published_at":"2026-01-01T00:00:00Z"}' } else { Gh-Ok '[]' } }
     [void](Get-ReleaseNotes -Slug 'o/r' -Version '1.2.0' -NotesFile $null)
-    Assert-True ($uris | Where-Object { $_ -like '*since=2026-01-01*' }) 'since filter used'
-    $env:GITHUB_TOKEN = $savedToken
+    Assert-True ($calls | Where-Object { $_ -like '*since=2026-01-01*' }) 'since filter used'
 }
 Test-Case 'a notes file wins and a missing one is refused' {
     $f = Join-Path $tmpRoot 'notes.md'; Set-Content $f 'My notes'
@@ -264,54 +326,73 @@ Test-Case 'a notes file wins and a missing one is refused' {
     Expect-Gate { Get-ReleaseNotes -Slug 'o/r' -Version '1.1.0' -NotesFile (Join-Path $tmpRoot 'nope.md') } 'notes'
 }
 Test-Case 'first release: no existing release passes; an existing draft is refused (never deleted)' {
-    $env:GITHUB_TOKEN = 'ghp_selftest_token_value'
-    $script:Rel.Transport = { param($m, $u, $h, $b, $f, $c) @{ Status = 200; Content = '[]' } }
+    $script:Rel.Gh = { param($a) Gh-Ok '[]' }
     Assert-NoExistingRelease -Slug 'o/r' -Version '1.1.0'
-    $script:Rel.Transport = { param($m, $u, $h, $b, $f, $c) if ($m -ne 'GET') { throw "no non-GET call allowed: $m" }; @{ Status = 200; Content = '[{"id":9,"tag_name":"v1.1.0","draft":true}]' } }
+    $script:Rel.Gh = { param($a) if ($a[2] -ne 'GET') { throw "no non-GET call allowed: $($a -join ' ')" }; Gh-Ok '[{"id":9,"tag_name":"v1.1.0","draft":true}]' }
     Expect-Gate { Assert-NoExistingRelease -Slug 'o/r' -Version '1.1.0' } 'release' 'id 9'
-    $env:GITHUB_TOKEN = $savedToken
 }
-Test-Case 'first release: the draft is created with draft=true, tag v1.1.0 and the release commit' {
-    $env:GITHUB_TOKEN = 'ghp_selftest_token_value'
-    $sent = @{}
-    $script:Rel.Transport = { param($m, $u, $h, $b, $f, $c) $sent.Method = $m; $sent.Uri = $u; $sent.Body = $b; $sent.Auth = $h.Authorization; @{ Status = 201; Content = '{"id":42,"html_url":"https://x/y","upload_url":"u"}' } }
-    $rel = New-DraftRelease -Slug 'o/r' -Version '1.1.0' -Sha ('b' * 40) -Notes 'notes'
-    Assert-True ($rel.id -eq 42) 'release returned'
-    $body = $sent.Body | ConvertFrom-Json
-    Assert-True ($sent.Method -eq 'POST' -and $sent.Uri -eq 'https://api.github.com/repos/o/r/releases') 'POST /releases'
-    Assert-True ($body.draft -eq $true -and $body.tag_name -eq 'v1.1.0' -and $body.target_commitish -eq ('b' * 40)) 'draft body'
-    Assert-True ($sent.Auth -eq 'Bearer ghp_selftest_token_value') 'token sent as bearer'
-    $env:GITHUB_TOKEN = $savedToken
+Test-Case 'first release: the draft is created with gh release create --draft, tag v1.1.0, the release commit and the notes' {
+    $script:sent = New-Object System.Collections.ArrayList
+    $script:notesSeen = $null
+    $script:Rel.Gh = {
+        param($a)
+        [void]$script:sent.Add($a -join ' ')
+        if ($a[0] -eq 'release') { $i = [array]::IndexOf($a, '--notes-file'); $script:notesSeen = Get-Content -LiteralPath $a[$i + 1] -Raw; return (Gh-Ok 'https://github.com/o/r/releases/tag/untagged-abc') }
+        if ($a[0] -eq 'api') { return (Gh-Ok '[{"id":42,"tag_name":"v1.1.0","draft":true,"html_url":"https://x/y"}]') }
+        return (Gh-Err 'unexpected')
+    }
+    $rel = New-DraftRelease -Slug 'o/r' -Version '1.1.0' -Sha ('b' * 40) -Notes 'my notes'
+    Assert-True ($rel.id -eq 42) 'release id read back'
+    $create = $script:sent[0]
+    Assert-True ($create -like 'release create v1.1.0 --draft --target bbbbbbbb*' -and $create -like '* -R o/r') "create: $create"
+    Assert-True ($script:notesSeen.Trim() -eq 'my notes') 'notes passed via file'
+    Assert-True (-not ($script:sent | Where-Object { $_ -like 'release delete*' -or $_ -like 'release edit*' -or $_ -like '*--draft=false*' -or $_ -like '*--latest*' })) 'no delete/publish'
 }
-Test-Case 'workflow dispatch passes version and release id' {
-    $env:GITHUB_TOKEN = 'ghp_selftest_token_value'
-    $sent = @{}
-    $script:Rel.Transport = { param($m, $u, $h, $b, $f, $c) $sent.Uri = $u; $sent.Body = $b; @{ Status = 204; Content = '' } }
+Test-Case 'a draft whose id cannot be read back throws (and nothing is deleted)' {
+    $script:sent = New-Object System.Collections.ArrayList
+    $script:Rel.Gh = { param($a) [void]$script:sent.Add($a -join ' '); if ($a[0] -eq 'release') { Gh-Ok 'https://x' } else { Gh-Ok '[]' } }
+    $threw = $false; try { New-DraftRelease -Slug 'o/r' -Version '1.1.0' -Sha ('b' * 40) -Notes 'n' | Out-Null } catch { $threw = $_.Exception.Message -like '*NOT deleted*' }
+    Assert-True $threw 'must explain the draft was left alone'
+}
+Test-Case 'a failing gh release create throws' {
+    $script:Rel.Gh = { param($a) Gh-Err 'HTTP 422 tag exists' }
+    $threw = $false; try { New-DraftRelease -Slug 'o/r' -Version '1.1.0' -Sha ('b' * 40) -Notes 'n' | Out-Null } catch { $threw = $true }
+    Assert-True $threw 'must throw'
+}
+Test-Case 'asset upload goes through gh release upload on the draft tag' {
+    $script:sent = New-Object System.Collections.ArrayList
+    $script:Rel.Gh = { param($a) [void]$script:sent.Add($a -join ' '); Gh-Ok '' }
+    Add-ReleaseAsset -Slug 'o/r' -Tag 'v1.1.0' -File 'C:\out\INVedit-v1.1.0.zip' | Out-Null
+    Assert-True ($script:sent[0] -eq 'release upload v1.1.0 C:\out\INVedit-v1.1.0.zip -R o/r') "upload: $($script:sent[0])"
+    $script:Rel.Gh = { param($a) Gh-Err 'boom' }
+    $threw = $false; try { Add-ReleaseAsset -Slug 'o/r' -Tag 'v1.1.0' -File 'x.zip' | Out-Null } catch { $threw = $true }
+    Assert-True $threw 'failed upload throws'
+}
+Test-Case 'workflow dispatch uses gh workflow run with version and release id' {
+    $script:sent = New-Object System.Collections.ArrayList
+    $script:Rel.Gh = { param($a) [void]$script:sent.Add($a -join ' '); Gh-Ok '' }
     Start-ReleaseWorkflow -Slug 'o/r' -Version '1.1.0' -ReleaseId 42 | Out-Null
-    $body = $sent.Body | ConvertFrom-Json
-    Assert-True ($sent.Uri -like '*/actions/workflows/release.yml/dispatches' -and $body.inputs.version -eq '1.1.0' -and $body.inputs.release_id -eq '42') 'dispatch body'
-    $env:GITHUB_TOKEN = $savedToken
+    $c = $script:sent[0]
+    Assert-True ($c -like 'workflow run release.yml -R o/r --ref master*' -and $c -like '*-f version=1.1.0*' -and $c -like '*-f release_id=42*') "dispatch: $c"
 }
-Test-Case 'a failed API call throws and the token is not in the message' {
-    $env:GITHUB_TOKEN = 'ghp_selftest_token_value'
-    $script:Rel.Transport = { param($m, $u, $h, $b, $f, $c) @{ Status = 401; Content = 'Bad credentials' } }
-    $msg = $null; try { Invoke-GitHubApi -Method GET -Uri 'https://api.github.com/x' } catch { $msg = $_.Exception.Message }
-    Assert-True ($msg -and $msg -like '*401*' -and $msg -notlike '*ghp_selftest*') "message: $msg"
-    $env:GITHUB_TOKEN = $savedToken
+Test-Case 'waiting for the workflow reports the completed run via gh run list / view' {
+    $now = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+    $script:Rel.Gh = {
+        param($a)
+        if ($a[1] -eq 'list') { return (Gh-Ok "[{`"databaseId`":77,`"status`":`"completed`",`"conclusion`":`"success`",`"createdAt`":`"$now`",`"url`":`"u`"}]") }
+        if ($a[1] -eq 'view') { return (Gh-Ok '{"status":"completed","conclusion":"success","url":"https://x/runs/77"}') }
+        Gh-Err 'unexpected'
+    }
+    $run = Wait-ReleaseWorkflow -Slug 'o/r' -Since (Get-Date).AddMinutes(-1) -PollSeconds 0
+    Assert-True ($run.conclusion -eq 'success' -and $run.id -eq 77 -and $run.html_url -eq 'https://x/runs/77') 'run reported'
 }
-Test-Case 'the token is scrubbed from log files' {
-    $env:GITHUB_TOKEN = 'ghp_selftest_token_value'
-    $script:Rel.LogFile = Join-Path $tmpRoot 'scrub.log'
-    Write-RelLog 'auth header was Bearer ghp_selftest_token_value ok' | Out-Null
-    $t = Get-Content $script:Rel.LogFile -Raw
-    Assert-True ($t -notlike '*ghp_selftest*' -and $t -like '*Bearer ****') "log: $t"
-    $env:GITHUB_TOKEN = $savedToken
-}
-Test-Case 'a missing token stops before any request' {
-    $env:GITHUB_TOKEN = $null
-    $hit = $false; $script:Rel.Transport = { param($m, $u, $h, $b, $f, $c) $script:hit = $true; @{ Status = 200; Content = '{}' } }
-    Expect-Gate { Invoke-GitHubApi -Method GET -Uri 'https://api.github.com/x' } 'token'
-    $env:GITHUB_TOKEN = $savedToken
+Test-Case 'a failed gh api call throws with the status text and logs no token' {
+    $script:Rel.LogFile = Join-Path $tmpRoot 'fail.log'
+    $script:Rel.Gh = { param($a) Gh-Err 'gh: Bad credentials (HTTP 401) token ghp_selftest_token_value' }
+    $msg = $null; try { Invoke-GitHubApi -Method GET -Path 'repos/o/r/x' } catch { $msg = $_.Exception.Message }
+    Write-RelLog "failed: $msg"
+    Assert-True ($msg -like '*401*') "message: $msg"
+    Assert-True ((Get-Content $script:Rel.LogFile -Raw) -notlike '*ghp_selftest*') 'token scrubbed from the log'
 }
 
 # ---- packaging ----
@@ -385,7 +466,6 @@ Test-Case 'refuses a missing exe' {
 }
 
 # ---- cleanup and summary ----
-$env:GITHUB_TOKEN = $savedToken
 try { Remove-Item -LiteralPath $tmpRoot -Recurse -Force -ErrorAction SilentlyContinue } catch { }
 Write-Host "Release script self-tests: $($script:pass) passed, $($script:fail) failed"
 if ($script:fail -gt 0) { exit 1 }

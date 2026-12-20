@@ -46,7 +46,7 @@ Licence
 It's public domain, do what you want.
 
 ### Releasing (maintainers) ###
-Releases are built locally with `release\release.ps1 -Version x.y.z` (use `-DryRun` first), which refuses to continue unless the tests pass, a code review sign-off exists in `reviews/`, and the human test record is complete. It then uploads a draft release and a short GitHub workflow does a final check before publishing. See RELEASE_WORKFLOW.md, including the one-time `GITHUB_TOKEN` setup. Run the tests any time with `powershell -File tests\run-tests.ps1`.
+Releases are built locally with `release\release.ps1 -Version x.y.z` (use `-DryRun` first), which refuses to continue unless the tests pass, a code review sign-off exists in `reviews/`, and the human test record is complete. It then uploads a draft release and a short GitHub workflow does a final check before publishing. It uses the GitHub CLI (`gh auth login`, no token variable). See RELEASE_WORKFLOW.md, including the one-time GitHub CLI setup. Run the tests any time with `powershell -File tests\run-tests.ps1`.
 
 ### Exceptions ###
 

@@ -8,9 +8,11 @@
     2 AssemblyInfo version == -Version and tag v<Version> does not exist (locally or on the remote)
     3 code-review sign-off record in reviews/ with Verdict: APPROVED for this commit
     4 human test record tests/human/release-v<Version>.md all Pass (or -WaiveHumanTests '<written reason from the user>')
+    4b gh is on PATH, logged in, with repo and workflow scopes (a dry-run only checks that gh is on PATH)
     5 tests/run-tests.ps1 passes on the Release build, and INVedit.exe --selftest passes from the packaged output
   Then: package, push, create DRAFT release, upload assets, trigger workflow, wait, report.
-  The token comes only from the environment variable GITHUB_TOKEN. Drafts, tags and releases are never deleted.
+  All GitHub access goes through the GitHub CLI (gh) using your own `gh auth login` session (scopes repo and workflow);
+  no token variable is needed. Drafts, tags and releases are never deleted.
 .PARAMETER Version
   MAJOR.MINOR.PATCH, must equal the version in Properties\AssemblyInfo.cs.
 .PARAMETER DryRun
@@ -51,15 +53,15 @@ try {
     Assert-HumanTests -Repo $repo -Version $Version -WaiveReason $WaiveHumanTests
     Write-RelLog 'GATE 4 ok: human tests'
 
+    Assert-GhReady
+    Write-RelLog 'GATE 4b ok: GitHub CLI ready'
     $slug = $null
     if (-not $DryRun) {
-        if (-not $env:GITHUB_TOKEN) { Stop-Gate 'token' 'environment variable GITHUB_TOKEN is not set (see RELEASE_WORKFLOW.md, "Token setup").' }
         $slug = Get-RepoSlug -Repo $repo
         Assert-NoExistingRelease -Slug $slug -Version $Version
         Write-RelLog "GitHub repository $slug; no existing release for v$Version"
     } else {
         $slug = try { Get-RepoSlug -Repo $repo } catch { '<owner>/<repo>' }
-        Write-RelLog ("token: GITHUB_TOKEN is " + $(if ($env:GITHUB_TOKEN) { 'set' } else { 'NOT set (required for a real run)' }))
     }
     $prev = Get-PreviousTag -Repo $repo
     if ($prev) { Write-RelLog "previous tag: $prev" } else { Write-RelLog 'no previous tag: this is the first release' }
@@ -114,7 +116,7 @@ try {
         Write-RelLog '--- DRY RUN: all gates, build, tests and packaging passed. The real run would now:'
         Push-ReleaseCommit -Repo $repo | Out-Null
         New-DraftRelease -Slug $slug -Version $Version -Sha $sha -Notes $notes | Out-Null
-        foreach ($f in @($zip, "$zip.sha256", $testsZip)) { Add-ReleaseAsset -Slug $slug -Release $null -File $f | Out-Null }
+        foreach ($f in @($zip, "$zip.sha256", $testsZip)) { Add-ReleaseAsset -Slug $slug -Tag "v$Version" -File $f | Out-Null }
         Start-ReleaseWorkflow -Slug $slug -Version $Version -ReleaseId '<release id>' | Out-Null
         Wait-ReleaseWorkflow -Slug $slug -Since (Get-Date) | Out-Null
         Write-RelLog "DRY RUN complete. Network calls made: $($script:Rel.NetworkCalls). Assets are in $out"
@@ -125,7 +127,7 @@ try {
     Push-ReleaseCommit -Repo $repo | Out-Null
     $release = New-DraftRelease -Slug $slug -Version $Version -Sha $sha -Notes $notes
     Write-RelLog "draft release created: id $($release.id) $($release.html_url)"
-    foreach ($f in @($zip, "$zip.sha256", $testsZip)) { Add-ReleaseAsset -Slug $slug -Release $release -File $f | Out-Null }
+    foreach ($f in @($zip, "$zip.sha256", $testsZip)) { Add-ReleaseAsset -Slug $slug -Tag "v$Version" -File $f | Out-Null }
     $started = Get-Date
     Start-ReleaseWorkflow -Slug $slug -Version $Version -ReleaseId $release.id | Out-Null
     Write-RelLog 'workflow dispatched; waiting for the result'

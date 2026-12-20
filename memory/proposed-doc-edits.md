@@ -44,5 +44,5 @@ Release Flow diagram: insert after "dry run -> user approves": `GATE 2 (local): 
 ## D6 - Model names
 Resolved by the user (session runs on Sonnet). Optional: add at the top of PROGRAMMING_WORKFLOW.md: "Model tiers: Manager (default Sonnet), Worker (default Haiku), Specialist (default Opus, highest tier). If the session's orchestrator runs on a different model, it follows the Manager rules unchanged; never exceed the Specialist tier."
 
-## D7 - RELEASE_WORKFLOW.md, new "Token setup" section
-Token setup (one time, Windows): create a fine-grained personal access token limited to this repository with Contents (read/write), Actions (read/write), Issues and Pull requests (read), Metadata (read). Store it as a user environment variable: `[Environment]::SetEnvironmentVariable("GITHUB_TOKEN","<token>","User")`, then restart the terminal/VS. Never paste it into chat, files, or logs. The workflow itself uses the built-in Actions `GITHUB_TOKEN` with `permissions: contents: write`.
+## D7 - RELEASE_WORKFLOW.md, new "GitHub CLI setup" section (applied; replaced the earlier token setup)
+GitHub CLI setup (one time, Windows): install gh (https://cli.github.com/), run `gh auth login`; the login needs the `repo` and `workflow` scopes (`gh auth refresh -s repo -s workflow`). No token environment variable is used. The workflow itself uses the built-in Actions token with `permissions: contents: write`.

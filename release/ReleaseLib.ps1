@@ -1,16 +1,18 @@
 # Release library: gate checks, packaging, and GitHub calls for release.ps1.
 # Dot-source this file. PowerShell 5.1 compatible. Every gate THROWS a message starting with "GATE FAILED" when it
 # refuses; release.ps1 turns any throw into a non-zero exit code. Nothing here deletes drafts, tags, or releases.
-# The token is read only from $env:GITHUB_TOKEN and is scrubbed from every log line.
+# ALL GitHub access goes through the GitHub CLI (gh) using the user's own `gh auth login` session; no token variable is
+# read or required, and token-shaped strings are scrubbed from every log line.
 
 Set-StrictMode -Version 2.0
 
 if (-not (Get-Variable -Name Rel -Scope Script -ErrorAction SilentlyContinue)) {
     $script:Rel = @{
         DryRun       = $false   # when true, no network call is allowed at all
-        NetworkCalls = 0        # incremented only by the two low-level network functions
+        NetworkCalls = 0        # incremented only by the low-level network functions (Invoke-GitNetwork, Invoke-GhNetwork)
         LogFile      = $null
-        Transport    = $null    # injectable HTTP transport (tests); $null = real HTTP
+        Gh           = $null    # injectable gh runner (tests): { param($ghArgs) @{ExitCode=..;Output=..} }; $null = real gh
+        GhFound      = $null    # test override for 'gh is on PATH' ($true/$false); $null = look on PATH
         GitNetwork   = $null    # injectable git network runner (tests); $null = real git
     }
 }
@@ -18,8 +20,8 @@ if (-not (Get-Variable -Name Rel -Scope Script -ErrorAction SilentlyContinue)) {
 function Write-RelLog {
     param([string]$Message)
     $m = $Message
-    $t = $env:GITHUB_TOKEN
-    if ($t -and $t.Length -ge 8) { $m = $m.Replace($t, '***') }
+    # Never let anything token-shaped reach the console or the log (gh masks tokens itself; this is belt and braces).
+    $m = [regex]::Replace($m, '(gh[pousr]_|github_pat_)[A-Za-z0-9_]{6,}', '***')
     $line = '{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $m
     Write-Host $line
     if ($script:Rel.LogFile) { Add-Content -LiteralPath $script:Rel.LogFile -Value $line -Encoding UTF8 }
@@ -242,53 +244,89 @@ function Invoke-GitNetwork {
     Invoke-Git $Repo $GitArgs
 }
 
-function Get-DefaultTransport {
-    {
-        param($Method, $Uri, $Headers, $Body, $InFile, $ContentType)
-        try {
-            $p = @{ Method = $Method; Uri = $Uri; Headers = $Headers; UseBasicParsing = $true }
-            if ($InFile) { $p.InFile = $InFile; $p.ContentType = $ContentType }
-            elseif ($Body) { $p.Body = $Body; $p.ContentType = 'application/json' }
-            $r = Invoke-WebRequest @p
-            return @{ Status = [int]$r.StatusCode; Content = $r.Content }
-        } catch [System.Net.WebException] {
-            $resp = $_.Exception.Response
-            if ($resp) {
-                $sr = New-Object System.IO.StreamReader($resp.GetResponseStream())
-                return @{ Status = [int]$resp.StatusCode; Content = $sr.ReadToEnd() }
-            }
-            throw
-        }
+function Test-GhOnPath {
+    if ($null -ne $script:Rel.GhFound) { return [bool]$script:Rel.GhFound }
+    return [bool](Get-Command gh -ErrorAction SilentlyContinue)
+}
+
+function Invoke-GhRunner {
+    param([string[]]$GhArgs)
+    if ($script:Rel.Gh) { return (& $script:Rel.Gh $GhArgs) }
+    $env:GH_PROMPT_DISABLED = '1'
+    Invoke-Native -File 'gh' -Arguments $GhArgs
+}
+
+function Invoke-GhNetwork {
+    # Choke point 2 of 2: every gh call that talks to GitHub goes through here. Refuses outright in dry-run.
+    param([string[]]$GhArgs)
+    if ($script:Rel.DryRun) { throw 'BUG: gh call attempted during a dry-run.' }
+    $script:Rel.NetworkCalls++
+    $shown = ($GhArgs -join ' ')
+    if ($shown.Length -gt 160) { $shown = $shown.Substring(0, 160) + '...' }
+    Write-RelLog "gh $shown"
+    return (Invoke-GhRunner $GhArgs)
+}
+
+function Get-GhScopes {
+    # Returns the token scopes listed by `gh auth status`, or $null when they cannot be determined.
+    param([string]$Text)
+    $m = [regex]::Match("$Text", '(?im)^\s*-?\s*Token scopes:\s*(.*)$')
+    if (-not $m.Success) { return $null }
+    $items = @($m.Groups[1].Value -split ',' | ForEach-Object { $_.Trim().Trim("'", '"', ' ') } | Where-Object { $_ -ne '' -and $_ -ne 'none' })
+    if ($items.Count -eq 0) { return $null }
+    return $items
+}
+
+function Assert-GhReady {
+    # Pre-flight gate: gh on PATH, logged in, token has repo + workflow scopes. In a dry-run only the PATH check runs
+    # (no gh call at all: the login/scope check contacts GitHub, so the real run does it before anything is changed).
+    if (-not (Test-GhOnPath)) {
+        Stop-Gate 'gh' 'the GitHub CLI (gh) was not found on PATH. Install it from https://cli.github.com/ , open a new terminal, then run: gh auth login'
     }
+    if ($script:Rel.DryRun) {
+        Write-RelLog 'gh found on PATH. Dry-run: login and token-scope check skipped (the real run requires `gh auth login` with scopes repo and workflow).'
+        return
+    }
+    $script:Rel.NetworkCalls++
+    $r = Invoke-GhRunner @('auth', 'status')
+    if ($r.ExitCode -ne 0) {
+        Stop-Gate 'gh-auth' 'gh is not logged in (`gh auth status` failed). Run: gh auth login   (then run the release script again)'
+    }
+    $scopes = Get-GhScopes $r.Output
+    if ($null -eq $scopes) {
+        Write-RelLog 'WARNING: could not determine the gh token scopes from `gh auth status`; continuing. If a later step is refused, run: gh auth refresh -s repo -s workflow'
+        return
+    }
+    $missing = @('repo', 'workflow' | Where-Object { $scopes -notcontains $_ })
+    if ($missing.Count -gt 0) {
+        $fix = ($missing | ForEach-Object { "-s $_" }) -join ' '
+        Stop-Gate 'gh-scopes' "the gh token lacks the required scope(s): $($missing -join ', '). Run: gh auth refresh $fix"
+    }
+    Write-RelLog 'gh is logged in with scopes repo and workflow'
 }
 
 function Invoke-GitHubApi {
-    param([string]$Method, [string]$Uri, $Body, [string]$InFile, [string]$ContentType, [switch]$AllowNotFound)
-    if ($script:Rel.DryRun) { throw 'BUG: network call attempted during a dry-run.' }
-    $token = $env:GITHUB_TOKEN
-    if (-not $token) { Stop-Gate 'token' 'environment variable GITHUB_TOKEN is not set (see RELEASE_WORKFLOW.md, "Token setup").' }
-    if ($Uri -notmatch '^https://') { throw "Refusing non-HTTPS URI." }
-    $script:Rel.NetworkCalls++
-    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    $headers = @{
-        Authorization          = "Bearer $token"
-        Accept                 = 'application/vnd.github+json'
-        'User-Agent'           = 'INVedit-release-script'
-        'X-GitHub-Api-Version' = '2022-11-28'
-    }
-    $json = $null
-    if ($null -ne $Body) { $json = ($Body | ConvertTo-Json -Depth 6 -Compress) }
-    $transport = $script:Rel.Transport
-    if (-not $transport) { $transport = Get-DefaultTransport }
-    $r = & $transport $Method $Uri $headers $json $InFile $ContentType
-    Write-RelLog "HTTP $Method $($Uri -replace '\?.*$','') -> $($r.Status)"
-    if ($r.Status -eq 404 -and $AllowNotFound) { return $null }
-    if ($r.Status -lt 200 -or $r.Status -ge 300) {
-        $msg = "$($r.Content)"
+    # `gh api` wrapper. Path is relative, e.g. repos/o/r/releases. Returns parsed JSON, $true for an empty body,
+    # $null for 404 when -AllowNotFound. Any other failure throws.
+    param([string]$Method = 'GET', [string]$Path, $Body, [switch]$AllowNotFound)
+    $a = @('api', '-X', $Method, $Path)
+    $tmp = $null
+    try {
+        if ($null -ne $Body) {
+            $tmp = Join-Path ([IO.Path]::GetTempPath()) ('invedit-gh-' + [guid]::NewGuid().ToString('N') + '.json')
+            [IO.File]::WriteAllText($tmp, ($Body | ConvertTo-Json -Depth 6 -Compress), (New-Object System.Text.UTF8Encoding($false)))
+            $a += @('--input', $tmp)
+        }
+        $r = Invoke-GhNetwork $a
+    } finally { if ($tmp -and (Test-Path -LiteralPath $tmp)) { Remove-Item -LiteralPath $tmp -Force } }
+    $clean = $Path -replace '\?.*$', ''
+    if ($r.ExitCode -ne 0) {
+        if ($AllowNotFound -and "$($r.Output)" -match '(?i)HTTP 404|Not Found|no releases found') { return $null }
+        $msg = "$($r.Output)"
         if ($msg.Length -gt 400) { $msg = $msg.Substring(0, 400) }
-        throw "GitHub API $Method $($Uri -replace '\?.*$','') failed with HTTP $($r.Status): $msg"
+        throw "gh api $Method $clean failed (exit $($r.ExitCode)): $msg"
     }
-    if ($r.Content) { return ($r.Content | ConvertFrom-Json) }
+    if ($r.Output -and "$($r.Output)".Trim().Length -gt 0) { return ($r.Output | ConvertFrom-Json) }
     return $true
 }
 
@@ -321,8 +359,8 @@ function Get-ReleaseNotes {
         return $n
     }
     if ($script:Rel.DryRun) { return "(dry-run) notes would be generated from closed issues and pull requests since the previous release (all of them if this is the first release)." }
-    $latest = Invoke-GitHubApi -Method GET -Uri "https://api.github.com/repos/$Slug/releases/latest" -AllowNotFound
-    $uri = "https://api.github.com/repos/$Slug/issues?state=closed&per_page=100"
+    $latest = Invoke-GitHubApi -Method GET -Path "repos/$Slug/releases/latest" -AllowNotFound
+    $uri = "repos/$Slug/issues?state=closed&per_page=100"
     $since = $null
     if ($latest -and $latest.PSObject.Properties['published_at'] -and $latest.published_at) {
         $since = $latest.published_at
@@ -330,7 +368,7 @@ function Get-ReleaseNotes {
     } else {
         Write-RelLog 'no previous release found: this is the first release; notes cover all closed issues and pull requests.'
     }
-    $items = Invoke-GitHubApi -Method GET -Uri $uri
+    $items = Invoke-GitHubApi -Method GET -Path $uri
     $lines = New-Object System.Collections.ArrayList
     foreach ($i in @($items)) {
         if ($null -eq $i) { continue }
@@ -347,7 +385,7 @@ function Get-ReleaseNotes {
 function Assert-NoExistingRelease {
     param([string]$Slug, [string]$Version)
     if ($script:Rel.DryRun) { Write-RelLog "DRYRUN would check GitHub for an existing release/draft for v$Version."; return }
-    $list = Invoke-GitHubApi -Method GET -Uri "https://api.github.com/repos/$Slug/releases?per_page=100"
+    $list = Invoke-GitHubApi -Method GET -Path "repos/$Slug/releases?per_page=100"
     foreach ($r in @($list)) {
         if ($null -ne $r -and $r.tag_name -eq "v$Version") {
             Stop-Gate 'release' "a release or draft for v$Version already exists on GitHub (id $($r.id)). Not deleting anything; ask the user."
@@ -365,40 +403,58 @@ function Push-ReleaseCommit {
 
 function New-DraftRelease {
     param([string]$Slug, [string]$Version, [string]$Sha, [string]$Notes)
-    if ($script:Rel.DryRun) { Write-RelLog "DRYRUN would create a DRAFT release v$Version targeting $Sha"; return $null }
-    $body = @{ tag_name = "v$Version"; target_commitish = $Sha; name = "INVedit v$Version"; body = $Notes; draft = $true; prerelease = $false }
-    return (Invoke-GitHubApi -Method POST -Uri "https://api.github.com/repos/$Slug/releases" -Body $body)
+    if ($script:Rel.DryRun) { Write-RelLog "DRYRUN would run: gh release create v$Version --draft --target $Sha"; return $null }
+    $nf = Join-Path ([IO.Path]::GetTempPath()) ('invedit-notes-' + [guid]::NewGuid().ToString('N') + '.md')
+    try {
+        [IO.File]::WriteAllText($nf, $Notes, (New-Object System.Text.UTF8Encoding($false)))
+        $r = Invoke-GhNetwork @('release', 'create', "v$Version", '--draft', '--target', $Sha, '--title', "INVedit v$Version", '--notes-file', $nf, '-R', $Slug)
+    } finally { if (Test-Path -LiteralPath $nf) { Remove-Item -LiteralPath $nf -Force } }
+    if ($r.ExitCode -ne 0) { throw "gh release create failed (exit $($r.ExitCode)): $($r.Output)" }
+    $url = @("$($r.Output)" -split "`r?`n" | Where-Object { $_.Trim() -ne '' }) | Select-Object -Last 1
+    # the workflow needs the numeric release id, which `gh release create` does not print
+    $list = Invoke-GitHubApi -Method GET -Path "repos/$Slug/releases?per_page=100"
+    $m = @($list | Where-Object { $null -ne $_ -and $_.tag_name -eq "v$Version" -and $_.draft }) | Select-Object -First 1
+    if (-not $m) { throw "the draft for v$Version was created ($url) but its id could not be read back. It was NOT deleted; check GitHub." }
+    return [pscustomobject]@{ id = $m.id; html_url = $m.html_url; tag_name = $m.tag_name }
 }
 
 function Add-ReleaseAsset {
-    param([string]$Slug, $Release, [string]$File)
+    param([string]$Slug, [string]$Tag, [string]$File)
     $name = [System.IO.Path]::GetFileName($File)
-    if ($script:Rel.DryRun) { Write-RelLog "DRYRUN would upload asset $name"; return $null }
-    $type = if ($name.EndsWith('.zip')) { 'application/zip' } else { 'text/plain' }
-    $uri = "https://uploads.github.com/repos/$Slug/releases/$($Release.id)/assets?name=$([uri]::EscapeDataString($name))"
-    return (Invoke-GitHubApi -Method POST -Uri $uri -InFile $File -ContentType $type)
+    if ($script:Rel.DryRun) { Write-RelLog "DRYRUN would run: gh release upload $Tag $name"; return $null }
+    $r = Invoke-GhNetwork @('release', 'upload', $Tag, $File, '-R', $Slug)
+    if ($r.ExitCode -ne 0) { throw "gh release upload $name failed (exit $($r.ExitCode)): $($r.Output)" }
+    return $true
 }
 
 function Start-ReleaseWorkflow {
     param([string]$Slug, [string]$Version, $ReleaseId, [string]$Branch = 'master')
-    if ($script:Rel.DryRun) { Write-RelLog "DRYRUN would dispatch release.yml (version=$Version, release_id=$ReleaseId)"; return $null }
-    $body = @{ ref = $Branch; inputs = @{ version = $Version; release_id = "$ReleaseId" } }
-    return (Invoke-GitHubApi -Method POST -Uri "https://api.github.com/repos/$Slug/actions/workflows/release.yml/dispatches" -Body $body)
+    if ($script:Rel.DryRun) { Write-RelLog "DRYRUN would run: gh workflow run release.yml (version=$Version, release_id=$ReleaseId)"; return $null }
+    $r = Invoke-GhNetwork @('workflow', 'run', 'release.yml', '-R', $Slug, '--ref', $Branch, '-f', "version=$Version", '-f', "release_id=$ReleaseId")
+    if ($r.ExitCode -ne 0) { throw "gh workflow run failed (exit $($r.ExitCode)): $($r.Output)" }
+    return $true
 }
 
 function Wait-ReleaseWorkflow {
     param([string]$Slug, [datetime]$Since, [int]$TimeoutMinutes = 15, [int]$PollSeconds = 10)
-    if ($script:Rel.DryRun) { Write-RelLog 'DRYRUN would wait for the workflow run and report its result'; return $null }
+    if ($script:Rel.DryRun) { Write-RelLog 'DRYRUN would run: gh run list / gh run view until the workflow run completes'; return $null }
     $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
     $runId = $null
+    $since = $Since.ToUniversalTime().AddSeconds(-30)
     while ((Get-Date) -lt $deadline) {
-        Start-Sleep -Seconds $PollSeconds
-        $runs = Invoke-GitHubApi -Method GET -Uri "https://api.github.com/repos/$Slug/actions/workflows/release.yml/runs?event=workflow_dispatch&per_page=5"
-        $cand = @($runs.workflow_runs | Where-Object { ([datetime]$_.created_at).ToUniversalTime() -ge $Since.ToUniversalTime().AddSeconds(-30) }) | Select-Object -First 1
+        if ($PollSeconds -gt 0) { Start-Sleep -Seconds $PollSeconds }
+        $r = Invoke-GhNetwork @('run', 'list', '-R', $Slug, '--workflow', 'release.yml', '--event', 'workflow_dispatch', '--limit', '5', '--json', 'databaseId,status,conclusion,createdAt,url')
+        if ($r.ExitCode -ne 0) { Write-RelLog "gh run list failed (exit $($r.ExitCode)); retrying"; continue }
+        $runs = @($r.Output | ConvertFrom-Json)
+        $cand = @($runs | Where-Object { $null -ne $_ -and ([datetimeoffset]::Parse("$($_.createdAt)", [Globalization.CultureInfo]::InvariantCulture).UtcDateTime) -ge $since }) | Select-Object -First 1
         if ($cand) {
-            $runId = $cand.id
-            if ($cand.status -eq 'completed') { return $cand }
-            Write-RelLog "workflow run $runId is $($cand.status)"
+            $runId = $cand.databaseId
+            $v = Invoke-GhNetwork @('run', 'view', "$runId", '-R', $Slug, '--json', 'status,conclusion,url')
+            if ($v.ExitCode -eq 0) {
+                $s = $v.Output | ConvertFrom-Json
+                if ($s.status -eq 'completed') { return [pscustomobject]@{ id = $runId; status = $s.status; conclusion = $s.conclusion; html_url = $s.url } }
+                Write-RelLog "workflow run $runId is $($s.status)"
+            }
         }
     }
     throw "timed out waiting for the workflow run (run id: $runId). The release stays a draft; check the Actions tab."
