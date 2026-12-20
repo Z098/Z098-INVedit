@@ -279,3 +279,14 @@
   untagged-<hex>. Used by Select-DraftRelease and Assert-NoExistingRelease (published release
   for the tag still refuses; other-name drafts ignored; several drafts refuse).
   Get-DraftUploadTag accepts either tag form. 105 release self-tests pass, total=297.
+
+## 2026-12-20 workflow accepts the untagged draft (review B1 of ca0237c), M1
+- release.yml validation: draft tag_name must be v<VERSION> or untagged-<hex> (-ceq / -cmatch with
+  \A..\z); draft, sha, master and no-existing-tag checks unchanged. Download step also requires
+  asset state 'uploaded'. Download already uses asset ids (API url), not tags, so drafts work.
+- Publish-ReleaseDraft re-reads the draft after the PATCH (always) and takes the upload tag from
+  that fresh object. Mock assets now carry id/name/size/state/browser_download_url.
+- New self-tests: workflow tag expression cut from release.yml and run on samples; every run
+  block parses as PowerShell (no yaml lib here); v<ver> before / untagged-hex after PATCH.
+- Only provable live: the workflow run itself (curl asset download with redirect, vstest output
+  format, tag + PATCH of the draft).

@@ -337,7 +337,13 @@ Test-Case 'a notes file wins and a missing one is refused' {
 Test-Case 'first release: no existing release passes; an existing draft is refused (never deleted)' {
     $script:Rel.Gh = { param($a) Gh-Ok '[]' }
     Assert-NoExistingRelease -Slug 'o/r' -Version '1.1.0'
-    $script:Rel.Gh = { param($a) if ($a[2] -ne 'GET') { throw "no non-GET call allowed: $($a -join ' ')" }; Gh-Ok '[{"id":9,"tag_name":"v1.1.0","name":"INVedit v1.1.0","draft":true}]' }
+    $oneDraft = '[{"id":9,"tag_name":"v1.1.0",' +
+        '"name":"INVedit v1.1.0","draft":true}]'
+    $script:Rel.Gh = {
+        param($a)
+        if ($a[2] -ne 'GET') { throw "no non-GET call allowed: $($a -join ' ')" }
+        Gh-Ok $oneDraft
+    }
     Expect-Gate { Assert-NoExistingRelease -Slug 'o/r' -Version '1.1.0' } 'release' 'id 9'
 }
 Test-Case 'first release: the draft is created with gh release create --draft, tag v1.1.0, the release commit and the notes' {
@@ -349,7 +355,8 @@ Test-Case 'first release: the draft is created with gh release create --draft, t
         if ($a[0] -eq 'release') { $i = [array]::IndexOf($a, '--notes-file'); $script:notesSeen = Get-Content -LiteralPath $a[$i + 1] -Raw; return (Gh-Ok 'https://github.com/o/r/releases/tag/untagged-abc') }
         if ($a[0] -eq 'api') {
             $t = '"target_commitish":"' + ('b' * 40) + '","html_url":"https://x/y"'
-            return (Gh-Ok ('[{"id":42,"tag_name":"v1.1.0","name":"INVedit v1.1.0","draft":true,' + $t + '}]'))
+            $j = '[{"id":42,"tag_name":"v1.1.0","name":"INVedit v1.1.0","draft":true,'
+            return (Gh-Ok ($j + $t + '}]'))
         }
         return (Gh-Err 'unexpected')
     }
@@ -395,7 +402,14 @@ function New-RelJson([int]$Id, [string]$Tag, [bool]$Draft, [string]$Sha, [string
     $tn = if ($TagName) { $TagName } else { $Tag }
     $d = if ($Draft) { 'true' } else { 'false' }
     $u = if ($Draft) { 'untagged-721a373ce608a0a24c3d' } else { $Tag }
-    $as = '[' + (($Assets | ForEach-Object { '{"name":"' + $_ + '"}' }) -join ',') + ']'
+    # Assets carry the real field set of the API (id, name, size, state, browser_download_url).
+    $n = 0
+    $as = '[' + (($Assets | ForEach-Object {
+        $n++
+        '{"id":' + (9000 + $n) + ',"name":"' + $_ + '","size":1234,"state":"uploaded",' +
+            '"browser_download_url":"https://github.com/o/r/releases/download/' + $u + '/' +
+            $_ + '"}'
+    }) -join ',') + ']'
     '{"id":' + $Id + ',"tag_name":"' + $tn + '","target_commitish":"' + $Sha + '",' +
         '"name":"' + $Name + '","draft":' + $d + ',"prerelease":false,' +
         '"assets":' + $as + ',' +
@@ -795,7 +809,7 @@ Test-Case 'wiring: a draft already at the release commit is reused without movin
     $o = $script:wBody | ConvertFrom-Json
     Assert-True (@($o.PSObject.Properties.Name) -join ',' -eq 'body') 'body only, no target'
     $reread = @($script:sent | Where-Object { $_ -eq 'api -X GET repos/o/r/releases/489' })
-    Assert-True ($reread.Count -eq 1) 'only the post-upload re-read, none for the target'
+    Assert-True ($reread.Count -eq 2) 'one re-read after the PATCH, one after the uploads'
     Assert-True ($script:sent[-2] -eq 'api -X GET repos/o/r/releases/489') 'that re-read is last'
 }
 Test-Case 'wiring: a draft on a non-ancestor commit is refused with no write' {
@@ -890,7 +904,9 @@ Test-Case 'untagged form: upload uses the untagged name and no second draft is c
     Assert-True ((Get-DraftUploadTag -Release $d -Version '1.1.0') -ceq $uTag) 'untagged name'
     Use-Gh {
         param($x)
-        if ($x[0] -eq 'api') { return (Gh-Ok (New-RelJson 489 'v1.1.0' $true $shaB @('a.zip') $uTag)) }
+        if ($x[0] -eq 'api') {
+            return (Gh-Ok (New-RelJson 489 'v1.1.0' $true $shaB @('a.zip') $uTag))
+        }
         return (Gh-Ok 'ok')
     }
     Publish-ReleaseDraft -Slug 'o/r' -Version '1.1.0' -Sha $shaB -Notes 'N' -Reuse $d `
@@ -912,7 +928,65 @@ Test-Case 'real captured draft shape (public metadata only): reused, upload tag 
     $t = Get-DraftUploadTag -Release $d -Version '1.1.0'
     Assert-True ($t -ceq 'untagged-721a373ce608a0a24c3d') "tag $t"
 }
-Test-Case 'upload: a non-draft release is refused before any gh call' {
+# ---- the workflow's own tag check (release.yml) and a re-labelled draft ----
+# The workflow cannot run here, so the tag-check expression is cut out of the yaml text and
+# evaluated against sample tag names (B1: it once refused the untagged-<hex> form).
+function Get-WorkflowTagOk([string]$Tag, [string]$Version = '1.1.0') {
+    $yml = Get-Content -LiteralPath (Join-Path $releaseDir '..\.github\workflows\release.yml') -Raw
+    $m = [regex]::Match($yml, '(?m)^\s*\$tagOk = (.+)$')
+    if (-not $m.Success) { throw 'release.yml has no $tagOk expression' }
+    $rel = [pscustomobject]@{ tag_name = $Tag }
+    $env:VERSION = $Version
+    try { return [bool](Invoke-Expression $m.Groups[1].Value) } finally { Remove-Item Env:VERSION }
+}
+Test-Case 'workflow tag check: accepts v<ver> and untagged-<hex>, refuses everything else' {
+    Assert-True (Get-WorkflowTagOk 'v1.1.0') 'v1.1.0'
+    Assert-True (Get-WorkflowTagOk 'untagged-721a373ce608a0a24c3d') 'real untagged form'
+    foreach ($bad in @('v1.1.1', 'main', '', 'untagged-', 'untagged-XYZ', 'untagged-ab cd',
+            "untagged-ab`n", 'V1.1.0', 'v1.1.0-beta')) {
+        Assert-True (-not (Get-WorkflowTagOk $bad)) "refused: '$bad'"
+    }
+    $yml = Get-Content -LiteralPath (Join-Path $releaseDir '..\.github\workflows\release.yml') -Raw
+    Assert-True ($yml -match 'draft\) \{ throw') 'draft=true check kept'
+    Assert-True ($yml -match "a\[0\]\.state -ne 'uploaded'") 'asset state check kept'
+    $other = $yml -notmatch '(?m)^\s+(push|pull_request|schedule):'
+    Assert-True ($yml -match 'workflow_dispatch:' -and $other) 'manual trigger only'
+    Assert-True ($yml -match 'timeout-minutes: 10' -and $yml -match 'contents: write') 'limits kept'
+}
+Test-Case 'workflow yaml: every run block parses as PowerShell' {
+    $yml = Get-Content -LiteralPath (Join-Path $releaseDir '..\.github\workflows\release.yml')
+    $blocks = @(); $cur = $null
+    foreach ($l in $yml) {
+        if ($l -match '^\s+run: \|\s*$') {
+            $cur = New-Object System.Collections.ArrayList; continue
+        }
+        if ($null -ne $cur) {
+            if ($l -match '^ {10}' -or $l.Trim() -eq '') { [void]$cur.Add($l) }
+            else { $blocks += ,($cur -join "`n"); $cur = $null }
+        }
+    }
+    if ($null -ne $cur) { $blocks += ,($cur -join "`n") }
+    Assert-True ($blocks.Count -eq 7) "7 run blocks, got $($blocks.Count)"
+    foreach ($b in $blocks) {
+        $errs = $null
+        [void][System.Management.Automation.Language.Parser]::ParseInput($b, [ref]$null, [ref]$errs)
+        Assert-True ($errs.Count -eq 0) "parse errors: $($errs | ForEach-Object { $_.Message })"
+    }
+}
+Test-Case 'publish: draft reported as v<ver> before the PATCH and untagged-hex after it' {
+    $d = (New-RelJson 489 'v1.1.0' $true $shaB @()) | ConvertFrom-Json   # tag_name v1.1.0
+    Use-Gh {
+        param($x)
+        if ($x[0] -eq 'api') {
+            return (Gh-Ok (New-RelJson 489 'v1.1.0' $true $shaB @('a.zip') $uTag))   # re-labelled
+        }
+        return (Gh-Ok 'ok')
+    }
+    Publish-ReleaseDraft -Slug 'o/r' -Version '1.1.0' -Sha $shaB -Notes 'N' -Reuse $d `
+        -Files @('C:\out\a.zip') | Out-Null
+    $up = @($script:sent | Where-Object { $_ -like 'release upload*' })
+    Assert-True ($up.Count -eq 1 -and $up[0] -like "release upload $uTag *") "upload: $up"
+}Test-Case 'upload: a non-draft release is refused before any gh call' {
     Use-Gh { param($x) Gh-Ok '{}' }
     $pub = (New-RelJson 5 'v1.1.0' $false $shaB) | ConvertFrom-Json
     $go = { Publish-ReleaseDraft -Slug 'o/r' -Version '1.1.0' -Sha $shaB -Notes 'N' `

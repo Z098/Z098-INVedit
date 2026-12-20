@@ -552,11 +552,11 @@ function Publish-ReleaseDraft {
         The release.ps1 GitHub write steps after the push: draft, assets, workflow dispatch.
     .DESCRIPTION
         With -Reuse (a draft from Get-ReusableDraft): PATCH its notes (and target_commitish
-        when it differs from $Sha), re-read it (Assert-DraftTarget) when the target moved,
-        then upload the assets with --clobber. Without it a new draft is created and the
-        assets are uploaded plainly. The upload names the draft by its untagged-... tag
-        (Get-DraftUploadTag); Assert-DraftAssets then re-reads the draft and checks every
-        asset is there. Finally dispatches the workflow with the draft's id.
+        when it differs from $Sha), re-read it (Assert-DraftTarget, always; the upload tag is
+        taken from the re-read object), then upload the assets with --clobber. Without it a
+        new draft is created and the assets are uploaded plainly. The upload names the draft
+        by its untagged-... tag (Get-DraftUploadTag); Assert-DraftAssets then re-reads it
+        and checks every asset is there. Finally dispatches the workflow with the draft's id.
         Returns the draft release object. Does not push and does not wait for the run.
     #>
     param([string]$Slug, [string]$Version, [string]$Sha, [string]$Notes,
@@ -568,10 +568,14 @@ function Publish-ReleaseDraft {
             Write-RelLog ("reusing existing draft id $($release.id), " +
                 "moving its target from $old to $Sha")
             Update-DraftNotes -Slug $Slug -Release $release -Notes $Notes -Target $Sha | Out-Null
-            Assert-DraftTarget -Slug $Slug -Release $release -Sha $Sha | Out-Null
         } else {
             Update-DraftNotes -Slug $Slug -Release $release -Notes $Notes | Out-Null
         }
+        # Re-read after the PATCH (also when only the notes changed): the draft must still
+        # target $Sha, and the upload tag comes from this fresh object, so a draft that GitHub
+        # re-labelled by the PATCH (v<ver> <-> untagged-<hex>) is still found by gh.
+        $fresh = Assert-DraftTarget -Slug $Slug -Release $release -Sha $Sha
+        if ($fresh) { $release = $fresh }
         Write-RelLog "reusing existing draft id $($release.id) $($release.html_url)"
     } else {
         $release = New-DraftRelease -Slug $Slug -Version $Version -Sha $Sha -Notes $Notes
