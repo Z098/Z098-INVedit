@@ -245,3 +245,12 @@
   release.ps1 reuses the draft, updates notes, uploads with --clobber. Dry-run: zero network.
 - 14 new self-tests (release script self-tests 81 pass). NOTE: a new commit changes HEAD, so
   the existing draft (target a495e4c) is a "different commit" and is still refused.
+
+## 2026-12-20 - Reuse a draft whose target is an ancestor of the release commit
+- release/ReleaseLib.ps1: Resolve-CommitSha, Test-CommitAncestor (git merge-base --is-ancestor,
+  needs the commit locally; only 7-40 hex accepted), Assert-NoExistingRelease -Repo (draft target
+  = release commit or an ancestor is reusable; non-ancestor/unknown/garbage target, published
+  release, several drafts still refuse), Update-DraftNotes -Target (PATCH body only body +
+  target_commitish), Assert-DraftTarget (re-reads the draft, aborts before upload on mismatch).
+  release.ps1 logs "moving its target from <old> to <new>", PATCHes, re-reads, then uploads with
+  --clobber. Nothing is deleted; dry-run makes zero network calls. 9 new self-tests (90 pass).

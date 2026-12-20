@@ -517,6 +517,107 @@ Test-Case 'dry-run: the resume gate, notes update and clobber upload make zero n
     Add-ReleaseAsset -Slug 'o/r' -Tag 'v1.1.0' -File 'a.zip' -Clobber | Out-Null
     Assert-True ($script:Rel.NetworkCalls -eq 0) 'NetworkCalls is 0'
 }
+# ---- reuse of a draft whose target is an ancestor of the release commit ----
+# Temp repo: c1 -> c2 (HEAD, the release commit); 'side' is a commit not reachable from c2.
+function New-AncestryRepo {
+    $r = New-TestRepo
+    $c1 = Head $r
+    Add-Content (Join-Path $r 'code.cs') 'y'; [void](G $r @('commit', '-qam', 'c2'))
+    $c2 = Head $r
+    [void](G $r @('checkout', '-q', '-b', 'side', $c1))
+    Add-Content (Join-Path $r 'code.cs') 'z'; [void](G $r @('commit', '-qam', 'side'))
+    $side = Head $r
+    [void](G $r @('checkout', '-q', 'master'))
+    [pscustomobject]@{ Repo = $r; C1 = $c1; C2 = $c2; Side = $side }
+}
+function Get-Moved($a, [string]$Target) {
+    Assert-NoExistingRelease -Slug 'o/r' -Version '1.1.0' -Sha $a.C2 -Repo $a.Repo
+}
+Test-Case 'ancestor draft: target an ancestor (full or short sha) is returned for reuse' {
+    $a = New-AncestryRepo
+    foreach ($t in @($a.C1, $a.C1.Substring(0, 7))) {
+        $one = New-RelList @((New-RelJson 489 'v1.1.0' $true $t))
+        Use-Gh { param($x) Gh-Ok $one }
+        Assert-True ((Get-Moved $a $t).id -eq 489) "reusable for target $t"
+        Assert-True (Test-OnlyGets) 'only GET calls'
+    }
+}
+Test-Case 'ancestor draft: target equal to the release commit is reused (full or short)' {
+    $a = New-AncestryRepo
+    foreach ($t in @($a.C2, $a.C2.Substring(0, 7))) {
+        $one = New-RelList @((New-RelJson 489 'v1.1.0' $true $t))
+        Use-Gh { param($x) Gh-Ok $one }
+        Assert-True ((Get-Moved $a $t).id -eq 489) "reusable for target $t"
+    }
+}
+Test-Case 'ancestor draft: a non-ancestor target is refused, nothing deleted' {
+    $a = New-AncestryRepo
+    $one = New-RelList @((New-RelJson 6 'v1.1.0' $true $a.Side))
+    Use-Gh { param($x) Gh-Ok $one }
+    Expect-Gate { Get-Moved $a $a.Side } 'release' 'nor an ancestor'
+    Assert-True (Test-OnlyGets) 'only GET calls'
+}
+Test-Case 'ancestor draft: unknown and garbage targets are refused' {
+    $a = New-AncestryRepo
+    foreach ($t in @(('c' * 40), 'master', 'not a sha; rm -rf', '')) {
+        $one = New-RelList @((New-RelJson 6 'v1.1.0' $true $t))
+        Use-Gh { param($x) Gh-Ok $one }
+        Expect-Gate { Get-Moved $a $t } 'release' 'nor an ancestor'
+    }
+}
+Test-Case 'ancestor draft: published release or several drafts still refuse' {
+    $a = New-AncestryRepo
+    $pub = New-RelList @((New-RelJson 5 'v1.1.0' $false $a.C1))
+    Use-Gh { param($x) Gh-Ok $pub }
+    Expect-Gate { Get-Moved $a $a.C1 } 'release' 'published release'
+    $two = New-RelList @((New-RelJson 1 'v1.1.0' $true $a.C1), (New-RelJson 2 'v1.1.0' $true $a.C1))
+    Use-Gh { param($x) Gh-Ok $two }
+    Expect-Gate { Get-Moved $a $a.C1 } 'release' 'more than one draft'
+}
+Test-Case 'ancestor draft: PATCH body holds only target_commitish and body, no token' {
+    $script:bodies = New-Object System.Collections.ArrayList
+    $script:Rel.Gh = {
+        param($a)
+        $i = [array]::IndexOf($a, '--input')
+        if ($i -ge 0) { [void]$script:bodies.Add([IO.File]::ReadAllText($a[$i + 1])) }
+        Gh-Ok '{"id":489}'
+    }
+    $draft = [pscustomobject]@{ id = 489; draft = $true }
+    Update-DraftNotes -Slug 'o/r' -Release $draft -Notes 'notes' -Target $shaB | Out-Null
+    $o = $script:bodies[0] | ConvertFrom-Json
+    $names = @($o.PSObject.Properties.Name | Sort-Object) -join ','
+    Assert-True ($names -eq 'body,target_commitish') "keys: $names"
+    Assert-True ($o.target_commitish -eq $shaB -and $o.body -eq 'notes') 'values'
+    Assert-True ($script:bodies[0] -notmatch '(?i)token|ghp_|authorization') 'no token'
+}
+Test-Case 'ancestor draft: PATCH with a target is refused for a published release' {
+    Use-Gh { param($x) Gh-Ok '{}' }
+    $pub = [pscustomobject]@{ id = 5; draft = $false }
+    $go = { Update-DraftNotes -Slug 'o/r' -Release $pub -Notes 'x' -Target $shaB }
+    Assert-True (Test-Throws $go '*not a draft*') 'refused'
+    Assert-True ($script:sent.Count -eq 0) 'no call made'
+}
+Test-Case 'ancestor draft: re-read confirms the moved target, a mismatch aborts' {
+    $d = [pscustomobject]@{ id = 489; draft = $true }
+    Use-Gh { param($x) Gh-Ok (New-RelJson 489 'v1.1.0' $true $shaB) }
+    Assert-True ((Assert-DraftTarget -Slug 'o/r' -Release $d -Sha $shaB).id -eq 489) 'matches'
+    Assert-True ($script:sent[0] -eq 'api -X GET repos/o/r/releases/489') $script:sent[0]
+    Use-Gh { param($x) Gh-Ok (New-RelJson 489 'v1.1.0' $true $shaA) }
+    $chk = { Assert-DraftTarget -Slug 'o/r' -Release $d -Sha $shaB }
+    Assert-True (Test-Throws $chk '*targets*not*') 'target mismatch'
+    Use-Gh { param($x) Gh-Ok (New-RelJson 489 'v1.1.0' $false $shaB) }
+    Assert-True (Test-Throws $chk '*draft*') 'not a draft'
+}
+Test-Case 'ancestor draft: dry-run makes zero network calls (gate, PATCH, re-read)' {
+    $script:Rel.DryRun = $true
+    $script:Rel.Gh = { param($x) throw 'gh must not be called' }
+    $a = New-AncestryRepo
+    Assert-True ($null -eq (Get-Moved $a $a.C1)) 'null in dry-run'
+    $d = [pscustomobject]@{ id = 1; draft = $true }
+    Update-DraftNotes -Slug 'o/r' -Release $d -Notes 'n' -Target $a.C2 | Out-Null
+    Assert-DraftTarget -Slug 'o/r' -Release $d -Sha $a.C2 | Out-Null
+    Assert-True ($script:Rel.NetworkCalls -eq 0) 'NetworkCalls is 0'
+}
 Test-Case 'a token in gh output never reaches the log during draft lookup' {
     $script:Rel.LogFile = Join-Path $tmpRoot 'lookup.log'
     $listed = New-RelList @((New-RelJson 489 'v1.1.0' $true $shaB))

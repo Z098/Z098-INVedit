@@ -433,20 +433,53 @@ function Select-DraftRelease {
     return $null
 }
 
+function Resolve-CommitSha {
+    <#
+    .SYNOPSIS
+        Resolves a short or full commit sha to the full sha in $Repo; '' when it is not a commit.
+    .DESCRIPTION
+        Only 7-40 hex characters are accepted, so a branch name or other garbage is never passed
+        to git. The commit must exist locally (git rev-parse --verify <sha>^{commit}).
+    #>
+    param([string]$Repo, [string]$Ref)
+    if ($Ref -notmatch '^[0-9a-fA-F]{7,40}$') { return '' }
+    $r = Invoke-Git $Repo @('rev-parse', '--verify', '--quiet', "$Ref^{commit}")
+    if ($r.ExitCode -ne 0) { return '' }
+    return "$($r.Output)".Trim().ToLowerInvariant()
+}
+
+function Test-CommitAncestor {
+    <#
+    .SYNOPSIS
+        True when commit $Ancestor is an ancestor of (or equal to) $Descendant in $Repo.
+    .DESCRIPTION
+        Both values are resolved with Resolve-CommitSha first; an unknown commit gives $false.
+        Uses git merge-base --is-ancestor (exit 0 = yes, 1 = no).
+    #>
+    param([string]$Repo, [string]$Ancestor, [string]$Descendant)
+    $a = Resolve-CommitSha -Repo $Repo -Ref $Ancestor
+    $d = Resolve-CommitSha -Repo $Repo -Ref $Descendant
+    if (-not $a -or -not $d) { return $false }
+    $r = Invoke-Git $Repo @('merge-base', '--is-ancestor', $a, $d)
+    return ($r.ExitCode -eq 0)
+}
+
 function Assert-NoExistingRelease {
     <#
     .SYNOPSIS
         Gate: refuses when a release for v<Version> exists, except a draft that may be reused.
     .DESCRIPTION
         A published release (or any non-draft) for the tag always refuses; it is never touched.
-        A draft is returned for reuse only when -Sha is given and the draft's target_commitish
-        equals it. A draft for another commit, or several drafts, refuse. Nothing is deleted.
-        Returns $null when there is no release for the tag. In a dry-run it makes no network call.
+        A single draft is returned for reuse only when -Sha is given and the draft's
+        target_commitish equals it, or (with -Repo) is a commit that exists locally and is an
+        ancestor of -Sha. The caller then moves the draft's target (Update-DraftNotes -Target).
+        Any other draft (unknown or non-ancestor target) or several drafts refuse. Nothing is
+        deleted. Returns $null when there is no release for the tag. A dry-run makes no call.
     #>
-    param([string]$Slug, [string]$Version, [string]$Sha = '')
+    param([string]$Slug, [string]$Version, [string]$Sha = '', [string]$Repo = '')
     if ($script:Rel.DryRun) {
         Write-RelLog "DRYRUN would check GitHub for an existing release/draft for v$Version."
-        Write-RelLog "DRYRUN would reuse an existing draft if one exists for this commit."
+        Write-RelLog "DRYRUN would reuse a draft targeting this commit or an ancestor of it."
         return $null
     }
     $found = @(Get-ReleaseList -Slug $Slug | Where-Object { $_.tag_name -eq "v$Version" })
@@ -462,9 +495,16 @@ function Assert-NoExistingRelease {
         Stop-Gate 'release' "more than one draft for v$Version exists (ids $ids). Ask the user."
     }
     $d = $found[0]
-    if (-not $Sha -or "$(Get-Target $d)" -ine $Sha) {
-        Stop-Gate 'release' ("a draft for v$Version (id $($d.id)) targets " +
-            "$(Get-Target $d), not this release commit $Sha. It is not deleted; ask.")
+    $target = Get-Target $d
+    $ok = $false
+    if ($Sha -and $target -ieq $Sha) { $ok = $true }
+    elseif ($Sha -and $Repo) {
+        $ok = ((Resolve-CommitSha -Repo $Repo -Ref $target) -ieq $Sha) -or
+            (Test-CommitAncestor -Repo $Repo -Ancestor $target -Descendant $Sha)
+    }
+    if (-not $ok) {
+        Stop-Gate 'release' ("a draft for v$Version (id $($d.id)) targets '$target', which is " +
+            "not this release commit $Sha nor an ancestor of it. It is not deleted; ask.")
     }
     Write-RelLog "reusing existing draft id $($d.id)"
     return $d
@@ -516,19 +556,41 @@ function New-DraftRelease {
 function Update-DraftNotes {
     <#
     .SYNOPSIS
-        Replaces the notes of an existing DRAFT release through the API (PATCH body only).
+        Replaces the notes (and optionally the target commit) of an existing DRAFT release.
     .DESCRIPTION
         Refuses (throws) unless the release object says draft = true, so a published release
-        can never be edited. Used only when an existing draft is reused.
+        can never be edited. The PATCH body holds only 'body' and, when -Target is given,
+        'target_commitish'; no credential is ever put in it. Used only when reusing a draft.
     #>
-    param([string]$Slug, $Release, [string]$Notes)
+    param([string]$Slug, $Release, [string]$Notes, [string]$Target = '')
     if ($script:Rel.DryRun) { Write-RelLog 'DRYRUN would update draft notes'; return $null }
     if ($Release.draft -ne $true) {
         throw "refusing to edit release $($Release.id): it is not a draft."
     }
     $path = "repos/$Slug/releases/$($Release.id)"
-    [void](Invoke-GitHubApi -Method PATCH -Path $path -Body @{ body = $Notes })
+    $body = [ordered]@{ body = $Notes }
+    if ($Target) { $body['target_commitish'] = $Target }
+    [void](Invoke-GitHubApi -Method PATCH -Path $path -Body $body)
     return $true
+}
+
+function Assert-DraftTarget {
+    <#
+    .SYNOPSIS
+        Re-reads a release (GET) and throws unless it is still a draft targeting $Sha.
+    .DESCRIPTION
+        Run after moving a draft's target and before uploading assets, so the assets can never
+        end up on a draft that points at another commit. Returns the re-read release.
+    #>
+    param([string]$Slug, $Release, [string]$Sha)
+    if ($script:Rel.DryRun) { Write-RelLog 'DRYRUN would re-read the draft target'; return $null }
+    $r = Invoke-GitHubApi -Method GET -Path "repos/$Slug/releases/$($Release.id)"
+    $now = Get-Target $r
+    if ($r.draft -ne $true -or $now -ine $Sha) {
+        throw ("after the update, draft $($Release.id) targets '$now' (draft: $($r.draft)), " +
+            "not $Sha. Nothing was uploaded or deleted; check GitHub.")
+    }
+    return $r
 }
 
 function Add-ReleaseAsset {
