@@ -37,13 +37,13 @@ if (-not $ver) { Write-Error 'No product version on exe'; exit 1 }
 $ver = ($ver -split '\+')[0]
 
 function New-Readme($ver, $unz) {
-    $first = if ($unz) { '1. This folder is the test kit: run INVedit.exe from it (nothing to unzip).' } else { '1. Unzip this file to any folder (for example C:\INVeditTest). Do not run the exe from inside the zip.' }
+    $first = if ($unz) { '1. This folder is the test kit: run build\INVedit.exe (nothing to unzip).' } else { '1. Unzip this file to any folder (for example C:\INVeditTest). Do not run the exe from inside the zip.' }
 @"
 INVEDIT TEST KIT $ver
 =====================
 $first
 2. No Visual Studio or .NET SDK is needed. You only need Windows with .NET Framework 4.8 or later.
-3. Run INVedit.exe from this folder.
+3. Run build\INVedit.exe (the app is in the build folder).
 4. Open TEST-GUIDE.txt and follow it step by step.
 5. ALWAYS test on a COPY of a world: copy a folder from worlds\ first and open the copy. Never open the originals.
 6. This kit contains real player data. Do not commit it, upload it or share it.
@@ -52,8 +52,23 @@ $first
 }
 
 if ($Unzipped) {
-    Copy-Item -Path (Join-Path $bin '*') -Destination $outFull -Recurse -Force -Exclude '*.pdb'
-    Get-ChildItem -LiteralPath $outFull -Recurse -Filter '*.pdb' -File | Remove-Item -Force
+    # Remove ONLY the known app files/folders of the old flat layout (app directly at the top level).
+    $oldFiles = 'INVedit.exe','INVedit.exe.config','items.txt','items.png','terrain.png','special.png'
+    $oldDirs = 'include','blocks','clay','flowers','glass','items','panes','special'
+    $removed = @()
+    foreach ($f in Get-ChildItem -LiteralPath $outFull -File -ErrorAction SilentlyContinue) {
+        if ($oldFiles -contains $f.Name -or $f.Extension -eq '.dll') { Remove-Item -LiteralPath $f.FullName -Force; $removed += $f.Name }
+    }
+    foreach ($d in $oldDirs) {
+        $dp = Join-Path $outFull $d
+        if (Test-Path -LiteralPath $dp -PathType Container) { Remove-Item -LiteralPath $dp -Recurse -Force; $removed += "$d\" }
+    }
+    if ($removed.Count -gt 0) { Write-Host "removed old flat-layout app files from the top level: $($removed -join ', ')" }
+    $buildDir = Join-Path $outFull 'build'
+    if (Test-Path -LiteralPath $buildDir) { Remove-Item -LiteralPath $buildDir -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
+    Copy-Item -Path (Join-Path $bin '*') -Destination $buildDir -Recurse -Force -Exclude '*.pdb'
+    Get-ChildItem -LiteralPath $buildDir -Recurse -Filter '*.pdb' -File | Remove-Item -Force
     $worlds = Join-Path $outFull 'worlds'
     New-Item -ItemType Directory -Force -Path $worlds | Out-Null
     foreach ($w in Get-ChildItem -LiteralPath $WorldsSource -Directory) {

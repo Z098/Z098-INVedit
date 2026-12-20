@@ -288,12 +288,24 @@ namespace INVedit.Tests
 				Directory.CreateDirectory(Path.Combine(src, "9_9_9"));
 				File.WriteAllText(Path.Combine(src, "8_8_8", "level.dat"), "src8");
 				File.WriteAllText(Path.Combine(src, "9_9_9", "level.dat"), "src9");
-				string args = "-WorldsSource \"" + src + "\" -Output \"" + outDir + "\" -Unzipped -SkipBuild";
+				// old flat layout from a previous run: known app files removed, unknown files kept
+					Directory.CreateDirectory(outDir);
+					File.WriteAllText(Path.Combine(outDir, "INVedit.exe"), "old");
+					File.WriteAllText(Path.Combine(outDir, "items.txt"), "old");
+					Directory.CreateDirectory(Path.Combine(outDir, "include"));
+					File.WriteAllText(Path.Combine(outDir, "mine.txt"), "keep");
+					string args = "-WorldsSource \"" + src + "\" -Output \"" + outDir + "\" -Unzipped -SkipBuild";
 				int exit;
 				string o = Run(args, out exit);
 				Assert.True(exit == 0, o);
 				Assert.Contains("world created: 8_8_8", o);
-				Assert.True(File.Exists(Path.Combine(outDir, "INVedit.exe")));
+					Assert.Contains("removed old flat-layout", o);
+					Assert.False(Directory.Exists(Path.Combine(outDir, "include")));
+					Assert.Equal("keep", File.ReadAllText(Path.Combine(outDir, "mine.txt")));
+					Assert.Equal(new[] { "README-TESTKIT.txt", "TEST-GUIDE.txt", "mine.txt" }, System.Linq.Enumerable.ToArray(System.Linq.Enumerable.OrderBy(System.Linq.Enumerable.Select(Directory.GetFiles(outDir), f => Path.GetFileName(f)), x => x, StringComparer.Ordinal)));
+					Assert.True(Directory.Exists(Path.Combine(outDir, "build")) && Directory.Exists(Path.Combine(outDir, "worlds")));
+				Assert.True(File.Exists(Path.Combine(outDir, "build", "INVedit.exe")));
+					Assert.False(File.Exists(Path.Combine(outDir, "INVedit.exe")));
 				Assert.True(File.Exists(Path.Combine(outDir, "TEST-GUIDE.txt")));
 				Assert.True(File.Exists(Path.Combine(outDir, "worlds", "9_9_9", "level.dat")));
 				Assert.Empty(Directory.GetFiles(outDir, "*.pdb", SearchOption.AllDirectories));

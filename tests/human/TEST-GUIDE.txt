@@ -17,8 +17,9 @@ end. If a step fails, write what you saw in Notes and carry on.
 
 WHAT YOU NEED
 -------------
- 1. INVedit.exe from the unzipped test kit folder (INVedit-testkit-<version>).
-    Unzip the kit first; do not run the exe from inside the zip. You need
+ 1. build\INVedit.exe from the test kit folder (or from the unzipped
+    INVedit-testkit-<version> folder).
+    If it is a zip, unzip it first; do not run the exe from inside the zip. You need
     Windows with .NET Framework 4.8 or later. (On the development PC the
     build at F:\Projects\vs2026\Z098-INVedit\bin\Debug\net481\INVedit.exe
     can be used instead.)
@@ -33,10 +34,10 @@ WHAT YOU NEED
 STEP 1  Setup (not a test, not in the results table)
   a. Close INVedit.
   b. In File Explorer make a new empty folder, for example Desktop\TestSaves.
-  c. Copy the kit folder worlds\1_7_10 INTO TestSaves
+  c. Copy the kit folder worlds\1_7_10 INTO TestSaves (the copy is what you open)
      (so TestSaves\1_7_10\level.dat exists).
   d. Delete %APPDATA%\INVedit\settings.ini if it exists.
-  e. Start INVedit.exe and open the copy of the world's level.dat with the
+  e. Start build\INVedit.exe and open the copy of the world's level.dat with the
      Open button (a tab with slots shows).
   f. Put some stacked items in the slots (for example 20 of something and 64
      of something) using the item list on the right.
