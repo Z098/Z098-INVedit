@@ -165,16 +165,19 @@ STEP 13  Save to world, with backup
   EXPECT: entry Save to "<WorldName>" (from TestSaves), a line, and
           "Save to a world file (level.dat / playerdata)...".
   b. Click Save to "<WorldName>".
-  EXPECT: a question: "This overwrites <WorldName>. A .backup copy is made
-          first. Continue?"
+  EXPECT: the drop-down menu closes and is gone BEFORE the question appears
+          (it never stays on top of the question). The question reads:
+          "This overwrites <WorldName>. A .backup copy is made first.
+          Continue?"
   c. Click No.
   EXPECT: nothing is saved, no .backup file appears.
   d. Click the arrow, Save to "<WorldName>" again, then Yes.
   EXPECT: saved with no error. In File Explorer, TestSaves\<WorldName> now has
           level.dat.backup next to level.dat.
   e. Click the arrow, then "Save to a world file (level.dat / playerdata)...".
-  EXPECT: an Open file window for .dat files appears. Choose the TestSaves
-          level.dat.
+  EXPECT: the drop-down menu is gone before the Open file window for .dat
+          files appears (the menu must not stay visible on top of or behind
+          the window). Choose the TestSaves level.dat.
   f. Click Yes on the question.
   EXPECT: saved with no error and level.dat.backup is replaced.
 

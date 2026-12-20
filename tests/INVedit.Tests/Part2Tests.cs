@@ -417,3 +417,50 @@ namespace INVedit.Tests
 		}
 	}
 }
+
+namespace INVedit.Tests
+{
+	[Collection("GlobalState")]
+	public class DeferLogicTests
+	{
+		[Fact]
+		public void NoHandle_RunsBeforeThenAction()
+		{
+			using (System.Windows.Forms.Control host = new System.Windows.Forms.Control())
+			{
+				System.Collections.Generic.List<string> log = new System.Collections.Generic.List<string>();
+				DeferLogic.AfterClose(host, () => log.Add("before"), () => log.Add("action"));
+				Assert.Equal(new[] { "before", "action" }, log);
+			}
+		}
+
+		[Fact]
+		public void WithHandle_ActionWaitsForMessageQueue()
+		{
+			using (System.Windows.Forms.Form host = new System.Windows.Forms.Form())
+			{
+				IntPtr h = host.Handle;
+				System.Collections.Generic.List<string> log = new System.Collections.Generic.List<string>();
+				DeferLogic.AfterClose(host, () => log.Add("before"), () => log.Add("action"));
+				Assert.Equal(new[] { "before" }, log);
+				for (int i = 0; i < 50 && log.Count < 2; i++)
+				{
+					System.Windows.Forms.Application.DoEvents();
+					System.Threading.Thread.Sleep(10);
+				}
+				Assert.Equal(new[] { "before", "action" }, log);
+			}
+		}
+
+		[Fact]
+		public void DisposedHost_SkipsAction_NullsTolerated()
+		{
+			System.Windows.Forms.Control host = new System.Windows.Forms.Control();
+			host.Dispose();
+			bool ran = false;
+			DeferLogic.AfterClose(host, null, () => ran = true);
+			Assert.False(ran);
+			DeferLogic.AfterClose(null, null, null);
+		}
+	}
+}

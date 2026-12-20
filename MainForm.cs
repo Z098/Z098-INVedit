@@ -569,7 +569,21 @@ namespace INVedit
         void BtnOpenDropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
         {
             string file = e.ClickedItem.Tag as string;
-            if (file != null) Open(file);
+            if (file == null) return;
+            // Close the menu first; open from the message queue so the menu is gone before any dialog or work.
+            DeferLogic.AfterClose(this, CloseOpenMenu, delegate { Open(file); });
+        }
+
+        void CloseOpenMenu()
+        {
+            btnOpen.HideDropDown();
+            btnOpen.DropDown.Close();
+        }
+
+        void CloseSaveMenu()
+        {
+            btnSave.HideDropDown();
+            btnSave.DropDown.Close();
         }
 
         void BtnSaveDropDownOpening(object sender, EventArgs e)
@@ -585,19 +599,27 @@ namespace INVedit
             Page page = (Page)tabControl.SelectedTab;
             if (page == null) return;
             string file = e.ClickedItem.Tag as string;
-            if (e.ClickedItem.Tag == SaveToFileTag)
+            bool chooseFile = e.ClickedItem.Tag == SaveToFileTag;
+            if (file == null && !chooseFile) return;
+            // Close the menu first; show the file dialog / confirmation from the message queue so the menu is
+            // gone before they appear (otherwise the drop-down stays on top of them).
+            DeferLogic.AfterClose(this, CloseSaveMenu, delegate
             {
-                using (OpenFileDialog dialog = new OpenFileDialog())
+                string target = file;
+                if (chooseFile)
                 {
-                    dialog.Title = "Save to a world file";
-                    dialog.Filter = "Minecraft files (*.dat)|*.dat";
-                    dialog.CheckFileExists = true;
-                    if (dialog.ShowDialog(this) != DialogResult.OK) return;
-                    file = dialog.FileName;
+                    using (OpenFileDialog dialog = new OpenFileDialog())
+                    {
+                        dialog.Title = "Save to a world file";
+                        dialog.Filter = "Minecraft files (*.dat)|*.dat";
+                        dialog.CheckFileExists = true;
+                        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                        target = dialog.FileName;
+                    }
                 }
-            }
-            if (file == null) return;
-            SaveToWorld(page, file);
+                if (target == null) return;
+                SaveToWorld(page, target);
+            });
         }
 
         /// <summary>Overwrites an EXISTING world file after a clear confirmation; Save makes the .backup copy first.</summary>
@@ -605,11 +627,11 @@ namespace INVedit
         {
             if (!SaveLogic.IsDatFile(file) || !File.Exists(file))
             {
-                MessageBox.Show("Select an existing Minecraft .dat file. INVedit cannot create a new one.", "Save to world",
+                MessageBox.Show(this, "Select an existing Minecraft .dat file. INVedit cannot create a new one.", "Save to world",
                                 MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
-            DialogResult result = MessageBox.Show(SaveLogic.ConfirmText(file), "Save to world",
+            DialogResult result = MessageBox.Show(this, SaveLogic.ConfirmText(file), "Save to world",
                                                   MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (result != DialogResult.Yes) return;
             Save(page, file, true);
