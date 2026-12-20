@@ -226,3 +226,9 @@
 - Fixed docs review findings: .NET Framework 4.8.1 (not 4.8) in CLAUDE.md, README, release
   notes and TEST-GUIDE; hash compare ignores case; removed stale screenshot line; test count
   no longer stated. Scripts still say 4.8 (not edited): tests/make-test-kit.ps1:45.
+
+## 2026-12-20 - Fixed flaky PrivateWorlds_LoadAsNbt test
+- Root cause: SetupFixturesScriptTests wrote its _selftest-<guid> dummy worlds into the real
+  tests/fixtures-private while the scanner test ran in parallel. Now it uses gitignored
+  tests/logs/_selftest-<guid>; FixtureScanner.WorldDatFiles skips _selftest-* folders (used by
+  the private-world load test and the round-trip theory); regression test added.

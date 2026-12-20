@@ -71,6 +71,29 @@ namespace INVedit.Tests
 			return !string.IsNullOrEmpty(dir) && Directory.Exists(dir) ? dir : null;
 		}
 
+		/// <summary>Folder-name prefix of throwaway script self-test output; never a real world.</summary>
+		public const string SelfTestPrefix = "_selftest-";
+
+		/// <summary>
+		/// All *.dat files under a private worlds root, skipping any folder whose name starts
+		/// with <see cref="SelfTestPrefix"/> (leftovers or in-flight output of script tests).
+		/// </summary>
+		/// <param name="root">The private worlds root folder.</param>
+		/// <returns>Full paths of the real world .dat files.</returns>
+		public static List<string> WorldDatFiles(string root)
+		{
+			var result = new List<string>();
+			foreach (string file in Directory.GetFiles(root, "*.dat", SearchOption.AllDirectories))
+			{
+				string rel = file.Substring(root.Length).TrimStart((char)92, (char)47);
+				bool skip = false;
+				foreach (string part in rel.Split((char)92, (char)47))
+					if (part.StartsWith(SelfTestPrefix, StringComparison.OrdinalIgnoreCase)) skip = true;
+				if (!skip) result.Add(file);
+			}
+			return result;
+		}
+
 		public static string RepoRoot()
 		{
 			string dir = AppDomain.CurrentDomain.BaseDirectory;
@@ -96,6 +119,26 @@ namespace INVedit.Tests
 			Assert.NotEmpty(FixtureScanner.Scan("owner SomeoneReal", "SomeoneReal", null));
 			Assert.NotEmpty(FixtureScanner.Scan(@"D:\profiles\me\saves", null, @"D:\profiles\me"));
 			Assert.Empty(FixtureScanner.Scan(@"C:\Users\Public\x and plain text", null, null));
+		}
+
+		/// <summary>Regression: a _selftest-* folder in the private root must not be scanned.</summary>
+		[Fact]
+		public void WorldDatFiles_IgnoresSelfTestFolders()
+		{
+			string root = Path.Combine(Path.GetTempPath(), "fxpriv-" + Guid.NewGuid().ToString("N"));
+			try
+			{
+				string bogus = Path.Combine(root, FixtureScanner.SelfTestPrefix + "x", "9_9_9");
+				Directory.CreateDirectory(bogus);
+				File.WriteAllText(Path.Combine(bogus, "level.dat"), "a");
+				Directory.CreateDirectory(Path.Combine(root, "1_2_3"));
+				string real = Path.Combine(root, "1_2_3", "level.dat");
+				File.WriteAllText(real, "b");
+				var found = FixtureScanner.WorldDatFiles(root);
+				Assert.Single(found);
+				Assert.Equal(real, found[0]);
+			}
+			finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
 		}
 
 		[Fact]
@@ -162,7 +205,7 @@ namespace INVedit.Tests
 			}
 			int count = 0;
 			var failed = new List<string>();
-			foreach (string file in Directory.GetFiles(dir, "*.dat", SearchOption.AllDirectories))
+			foreach (string file in FixtureScanner.WorldDatFiles(dir))
 			{
 				string rel = file.Substring(dir.Length).TrimStart((char)92, (char)47);
 				try { Assert.NotNull(NbtTag.Load(file)); count++; }
@@ -201,7 +244,8 @@ namespace INVedit.Tests
 			string script = Path.Combine(repo, "tests", "setup-fixtures.ps1");
 			string id = Guid.NewGuid().ToString("N");
 			string src = Path.Combine(Path.GetTempPath(), "fxsrc-" + id);
-			string dest = Path.Combine(repo, "tests", "fixtures-private", "_selftest-" + id);
+			// Gitignored (script requires that) but outside the private worlds root: tests/logs/.
+			string dest = Path.Combine(repo, "tests", "logs", FixtureScanner.SelfTestPrefix + id);
 			try
 			{
 				string w = Path.Combine(src, "9_9_9");

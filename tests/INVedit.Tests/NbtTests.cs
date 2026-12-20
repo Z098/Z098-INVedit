@@ -740,7 +740,7 @@ namespace INVedit.Tests
 			// Real worlds (level.dat + player files) from tests/fixtures-private or INVEDIT_TEST_WORLDS, when present.
 			string priv = FixtureScanner.PrivateWorldsDir();
 			if (priv != null)
-				foreach (string f in Directory.GetFiles(priv, "*.dat", SearchOption.AllDirectories))
+				foreach (string f in FixtureScanner.WorldDatFiles(priv))
 				{
 					any = true;
 					yield return new object[] { f };
