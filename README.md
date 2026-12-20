@@ -25,6 +25,21 @@ Requirements
 
 May work with Mono or Wine, but you'll have to test that yourself.
 
+Test worlds (for developers)
+----------------------------
+
+Real Minecraft worlds and inventories are **not** in this repository. If you
+develop or test INVedit you must bring your own: copy the worlds or `.inv`
+files you want to test with into `tests/fixtures-private/`. That folder is
+listed in `.gitignore`, so its contents are never committed. You can also point
+the tests at another folder with the `INVEDIT_TEST_WORLDS` environment
+variable. Tests that read real worlds are skipped with a notice when neither
+exists.
+
+Fixtures that you do commit (anywhere else under `tests/`) must be generic and
+contain no user-specific data: no real player name, UUID, world name, seed,
+coordinates or file-system paths. A test scans committed fixtures for this.
+
 Licence
 -------
 

@@ -121,14 +121,12 @@ namespace INVedit
 			// boxSigned
 			// 
 			this.boxSigned.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
-			this.boxSigned.Appearance = System.Windows.Forms.Appearance.Button;
 			this.boxSigned.Enabled = false;
-			this.boxSigned.Location = new System.Drawing.Point(255, 31);
+			this.boxSigned.Location = new System.Drawing.Point(239, 32);
 			this.boxSigned.Name = "boxSigned";
-			this.boxSigned.Size = new System.Drawing.Size(54, 24);
+			this.boxSigned.Size = new System.Drawing.Size(70, 22);
 			this.boxSigned.TabIndex = 5;
 			this.boxSigned.Text = "Signed";
-			this.boxSigned.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
 			this.boxSigned.UseVisualStyleBackColor = true;
 			this.boxSigned.CheckedChanged += new System.EventHandler(this.BoxSignedCheckedChanged);
 			// 
@@ -150,7 +148,7 @@ namespace INVedit
 			this.boxAuthor.Enabled = false;
 			this.boxAuthor.Location = new System.Drawing.Point(57, 33);
 			this.boxAuthor.Name = "boxAuthor";
-			this.boxAuthor.Size = new System.Drawing.Size(192, 20);
+			this.boxAuthor.Size = new System.Drawing.Size(176, 20);
 			this.boxAuthor.TabIndex = 4;
 			// 
 			// label1

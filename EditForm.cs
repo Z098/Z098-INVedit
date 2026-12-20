@@ -24,6 +24,9 @@ namespace INVedit
 
         public void Update(ItemSlot slot)
         {
+            // Same slot as before: keep the title/author text typed while unsigned.
+            bool keepText = (slot != null && slot == this.slot);
+
             boxTitle.TextChanged -= BoxTitleTextChanged;
             boxAuthor.TextChanged -= BoxAuthorTextChanged;
             boxSigned.CheckedChanged -= BoxSignedCheckedChanged;
@@ -45,9 +48,10 @@ namespace INVedit
                 {
                     if (!tag.Contains("title")) tag.Add("title", "");
                     if (!tag.Contains("author")) tag.Add("author", "");
-                    title = (string)tag["title"];
-                    author = (string)tag["author"];
                 }
+                // An unsigned book has no title/author in the file; the boxes keep what the user typed.
+                title = tag.Contains("title") ? (string)tag["title"] : (keepText ? boxTitle.Text : "");
+                author = tag.Contains("author") ? (string)tag["author"] : (keepText ? boxAuthor.Text : "");
                 if (!tag.Contains("pages"))
                     tag["pages"] = NbtTag.CreateList(NbtTagType.String);
                 if (tag["pages"].Count == 0)
@@ -112,23 +116,9 @@ namespace INVedit
 
         void BoxSignedCheckedChanged(object sender, EventArgs e)
         {
-            slot.Item.ID = (short)(boxSigned.Checked ? 387 : 386) + "";
+            BookLogic.SetSigned(slot.Item, boxSigned.Checked, boxTitle.Text, boxAuthor.Text);
             boxTitle.Enabled = boxSigned.Checked;
             boxAuthor.Enabled = boxSigned.Checked;
-            NbtTag tag = slot.Item.tag;
-            if (boxSigned.Checked)
-            {
-                tag["tag"]["title"] = NbtTag.Create(boxTitle.Text);
-                tag["tag"]["author"] = NbtTag.Create(boxAuthor.Text);
-            }
-            else
-            {
-                tag = tag["tag"];
-                tag["title"].Remove();
-                tag["author"].Remove();
-                boxTitle.Text = "";
-                boxAuthor.Text = "";
-            }
             slot.CallChanged();
         }
 

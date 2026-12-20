@@ -24,7 +24,16 @@ namespace INVedit
         public String ID
         {
             get { return (String)tag["id"]; }
-            set { tag["id"].Value = value; }
+            set
+            {
+                // Keep the type the file used (a numeric 1.7 id must stay a TAG_Short, not become a string).
+                NbtTag id = tag["id"];
+                short s; int i; byte b;
+                if (id.Type == NbtTagType.Short && short.TryParse(value, out s)) id.Value = s;
+                else if (id.Type == NbtTagType.Int && int.TryParse(value, out i)) id.Value = i;
+                else if (id.Type == NbtTagType.Byte && byte.TryParse(value, out b)) id.Value = b;
+                else id.Value = value;
+            }
         }
         public byte Count
         {

@@ -27,6 +27,8 @@ namespace INVedit
 
         public static void Init(string path)
         {
+            // Re-initialisation (self test, tests) starts from empty tables.
+            items.Clear(); groups.Clear(); enchantable.Clear(); enchantments.Clear(); images.Clear(); list.Images.Clear();
             ResourceManager resources = new ResourceManager("INVedit.Resources", typeof(Data).Assembly);
             unknown = (Image)resources.GetObject("unknown");
             list.Images.Add(unknown);

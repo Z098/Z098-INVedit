@@ -12,14 +12,24 @@ Goal: update Z098 INVedit from Minecraft 1.7.4 to current Minecraft Java Edition
 
 Files are saved in the era they were read in; nothing is upgraded. Files newer than 26.4 open read-only.
 
+## Versions
+
+The app version lives in `Properties/AssemblyInfo.cs` (currently 1.0.2 released, 1.1.0 in development). Only v1.1.0 is decided; later versions are proposals the user can change. A version is released only when the user asks.
+
+- **v1.1.0 (in development, 1.7 format only):** Phase 3 diagnostics, UI scaling (font size, scale presets, Settings window), plus the follow-ups from the scaling test: Segoe UI Bold item count font, "keep INVedit in front of other programs" option (off by default; editors always stay above the main window), worlds folder setting and empty-list message, separate "Save to world", Enchantment Editor and Book Editor fixes, README note on bringing your own test worlds, private fixtures folder. No new Minecraft version support in this build.
+- **v1.2.0 (proposed):** Phases 4 and 5: save safety, DataVersion policy, per-era item model; opens all five eras.
+- **v1.3.0 (proposed):** Phases 6 and 7: UI rewiring (offhand, equipment, Ender Chest), data sourcing; all five eras editable.
+- **v1.4.0 (proposed):** Phase 8: editors for every era.
+- **v2.0.0 (proposed):** Phases 9 and 10: GitHub Releases self-update and release pipeline.
+
 ## Phases
 
 Status key: done, in progress, planned.
 
-- Phase 0, Setup and fixtures: in progress. Fixture-capture plan is in git history (old `tests/human/00-capture-fixtures.md`); real fixtures still need to be captured in the game.
+- Phase 0, Setup and fixtures: in progress. Real test worlds exist for 1.7.10, 1.12.2, 1.20.4, 1.21.4 and 26.4.1 and stay off GitHub; a gitignored private fixtures folder and a no-user-data scan come with v1.1.0. Fixture-capture plan is in git history (old `tests/human/00-capture-fixtures.md`).
 - Phase 1, Modernize build: mostly done. SDK-style net481 project builds clean. Test project added in Phase 2.
-- Phase 2, NBT engine: in progress. LongArray, modified UTF-8, ordered compounds, truncation fix, compression detection, net481 xUnit project.
-- Phase 3, Diagnostics: planned. Log file, `--selftest`, diagnostics report.
+- Phase 2, NBT engine: in progress. LongArray, modified UTF-8, ordered compounds, truncation fix, compression detection, net481 xUnit project. The byte-identical fixture round trip waits for the real fixtures.
+- Phase 3, Diagnostics: done (v1.1.0). Log file, `--selftest`, diagnostics report. UI scaling added in the same version.
 - Phase 4, Save I/O and safety: planned. DataVersion policy, session.lock check, backups, verify before replace.
 - Phase 5, Item model: planned. Per-era readers and writers over one shared item model.
 - Phase 6, UI rewiring: planned. Offhand and equipment slots, Ender Chest tab, read-only mode.
@@ -32,7 +42,7 @@ Status key: done, in progress, planned.
 
 - Packaging (framework-dependent or self-contained).
 - Where names and textures come from (no Mojang assets are shipped).
-- Whether to scrub player UUID and name from test fixtures.
+- Decided: real test worlds stay off GitHub; committed generic fixtures contain no user-specific data (no scrubbing step needed).
 
 ## Working rules
 

@@ -36,3 +36,6 @@ tests/logs/
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Private test worlds/inventories (bring your own; never committed)
+tests/fixtures-private/

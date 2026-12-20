@@ -58,7 +58,7 @@ namespace INVedit
                 foreach (var kvp in Data.enchantments)
                 {
                     var enchantment = kvp.Value;
-                    if (boxAllow.Checked || enchantment.items.Contains(tag["id"] + ""))
+                    if (boxAllow.Checked || enchantment.items.Contains(slot.Item.ID))
                         boxName.Items.Add(enchantment);
                 }
 
@@ -66,10 +66,13 @@ namespace INVedit
                 if (tag.Contains("tag") && tag["tag"].Contains("ench"))
                     foreach (var ench in tag["tag"]["ench"])
                     {
-                        string id = ench["id"] + "";
+                        string id = EnchantLogic.IdText(ench["id"]);
                         if (enchantments.ContainsKey(id))
-                            MessageBox.Show("Duplicate enchantment with ID '" + slot + "' discarded.",
+                        {
+                            MessageBox.Show("Duplicate enchantment with ID '" + id + "' discarded.",
                                             "Warning", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            continue;
+                        }
                         string name;
                         if (Data.enchantments.ContainsKey(id))
                             name = Data.enchantments[id].name;
@@ -158,21 +161,12 @@ namespace INVedit
 
             editLevel.Value = level;
             var enchantment = (Data.Enchantment)boxName.SelectedItem;
+            bool existed = enchantments.ContainsKey(enchantment.id);
+            NbtTag tag = EnchantLogic.SetLevel(slot.Item, enchantment, level);
             if (level != 0)
             {
-                if (!slot.Item.tag.Contains("tag"))
-                    slot.Item.tag.Add("tag", NbtTag.CreateCompound());
-                if (!slot.Item.tag["tag"].Contains("ench"))
-                    slot.Item.tag["tag"].Add("ench", NbtTag.CreateList(NbtTagType.Compound));
-                NbtTag tag = null;
-                foreach (var ench in slot.Item.tag["tag"]["ench"])
-                    if (ench["id"] + "" == enchantment.id) { tag = ench; break; }
-                if (tag == null)
+                if (!existed)
                 {
-                    tag = NbtTag.CreateCompound(
-                        "id", enchantment.id,
-                        "lvl", level);
-                    slot.Item.tag["tag"]["ench"].Add(tag);
                     var listItem = new ListViewItem(new string[] { enchantment.name, editLevel.Value.ToString() });
                     listItem.Tag = enchantment.id;
                     boxEnchantments.Items.Add(listItem);
@@ -181,7 +175,6 @@ namespace INVedit
                 }
                 else
                 {
-                    tag["lvl"].Value = level;
                     foreach (ListViewItem item in boxEnchantments.Items)
                         if ((string)item.Tag == enchantment.id)
                             item.SubItems[1].Text = editLevel.Value.ToString();
@@ -189,16 +182,8 @@ namespace INVedit
             }
             else
             {
-                NbtTag tag = null;
-                foreach (var ench in slot.Item.tag["tag"]["ench"])
-                    if (ench["id"] + "" == enchantment.id) { tag = ench; break; }
-                tag.Remove();
                 foreach (ListViewItem item in boxEnchantments.Items)
                     if ((string)item.Tag == enchantment.id) { item.Remove(); break; }
-                if (slot.Item.tag["tag"]["ench"].Count == 0)
-                    slot.Item.tag["tag"]["ench"].Remove();
-                if (slot.Item.tag["tag"].Count == 0)
-                    slot.Item.tag["tag"].Remove();
                 enchantments.Remove(enchantment.id);
             }
             slot.CallChanged();
