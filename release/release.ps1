@@ -59,7 +59,7 @@ try {
     $reuse = $null
     if (-not $DryRun) {
         $slug = Get-RepoSlug -Repo $repo
-        $reuse = Assert-NoExistingRelease -Slug $slug -Version $Version -Sha $sha
+        $reuse = Get-ReusableDraft -Repo $repo -Slug $slug -Version $Version -Sha $sha
         $rid = if ($reuse) { $reuse.id } else { 'none' }
         Write-RelLog "GitHub repository $slug; reusable draft: $rid"
     } else {
@@ -116,7 +116,7 @@ try {
 
     if ($DryRun) {
         Write-RelLog '--- DRY RUN: all gates, build, tests and packaging passed. The real run would now:'
-        Assert-NoExistingRelease -Slug $slug -Version $Version -Sha $sha -Repo $repo | Out-Null
+        Get-ReusableDraft -Repo $repo -Slug $slug -Version $Version -Sha $sha | Out-Null
         Push-ReleaseCommit -Repo $repo | Out-Null
         New-DraftRelease -Slug $slug -Version $Version -Sha $sha -Notes $notes | Out-Null
         foreach ($f in @($zip, "$zip.sha256", $testsZip)) { Add-ReleaseAsset -Slug $slug -Tag "v$Version" -File $f | Out-Null }
@@ -128,27 +128,10 @@ try {
 
     # ---- real run: only reached when every gate passed ----
     Push-ReleaseCommit -Repo $repo | Out-Null
-    if ($reuse) {
-        $release = $reuse   # resume: target is this commit or an ancestor (checked by the gate)
-        $old = Get-Target $release
-        if ($old -ine $sha) {
-            Write-RelLog ("reusing existing draft id $($release.id), " +
-                "moving its target from $old to $sha")
-            Update-DraftNotes -Slug $slug -Release $release -Notes $notes -Target $sha | Out-Null
-            Assert-DraftTarget -Slug $slug -Release $release -Sha $sha | Out-Null
-        } else {
-            Update-DraftNotes -Slug $slug -Release $release -Notes $notes | Out-Null
-        }
-        Write-RelLog "reusing existing draft id $($release.id) $($release.html_url)"
-    } else {
-        $release = New-DraftRelease -Slug $slug -Version $Version -Sha $sha -Notes $notes
-        Write-RelLog "draft release created: id $($release.id) $($release.html_url)"
-    }
-    foreach ($f in @($zip, "$zip.sha256", $testsZip)) {
-        Add-ReleaseAsset -Slug $slug -Tag "v$Version" -File $f -Clobber:([bool]$reuse) | Out-Null
-    }
+    $files = @($zip, "$zip.sha256", $testsZip)
     $started = Get-Date
-    Start-ReleaseWorkflow -Slug $slug -Version $Version -ReleaseId $release.id | Out-Null
+    $release = Publish-ReleaseDraft -Slug $slug -Version $Version -Sha $sha -Notes $notes `
+        -Reuse $reuse -Files $files
     Write-RelLog 'workflow dispatched; waiting for the result'
     $run = Wait-ReleaseWorkflow -Slug $slug -Since $started -HeadSha $sha
     if ($run.conclusion -eq 'success') {

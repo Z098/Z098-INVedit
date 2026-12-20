@@ -477,6 +477,11 @@ function Assert-NoExistingRelease {
         deleted. Returns $null when there is no release for the tag. A dry-run makes no call.
     #>
     param([string]$Slug, [string]$Version, [string]$Sha = '', [string]$Repo = '')
+    # -Sha without -Repo would silently accept only an exact match and never reuse an
+    # ancestor draft (the v1.1.0 wiring bug), so it is a programming error: fail loudly.
+    if ($Sha -and -not $Repo) {
+        throw 'BUG: Assert-NoExistingRelease needs -Repo whenever -Sha is given.'
+    }
     if ($script:Rel.DryRun) {
         Write-RelLog "DRYRUN would check GitHub for an existing release/draft for v$Version."
         Write-RelLog "DRYRUN would reuse a draft targeting this commit or an ancestor of it."
@@ -508,6 +513,54 @@ function Assert-NoExistingRelease {
     }
     Write-RelLog "reusing existing draft id $($d.id)"
     return $d
+}
+
+function Get-ReusableDraft {
+    <#
+    .SYNOPSIS
+        The release.ps1 lookup step: the draft to reuse for v<Version>, or $null for none.
+    .DESCRIPTION
+        Thin wrapper that always passes -Repo to Assert-NoExistingRelease, so a draft whose
+        target is an ancestor of $Sha is reusable. release.ps1 calls only this wrapper.
+    #>
+    param([string]$Repo, [string]$Slug, [string]$Version, [string]$Sha)
+    return Assert-NoExistingRelease -Slug $Slug -Version $Version -Sha $Sha -Repo $Repo
+}
+
+function Publish-ReleaseDraft {
+    <#
+    .SYNOPSIS
+        The release.ps1 GitHub write steps after the push: draft, assets, workflow dispatch.
+    .DESCRIPTION
+        With -Reuse (a draft from Get-ReusableDraft): PATCH its notes (and target_commitish
+        when it differs from $Sha), re-read it (Assert-DraftTarget) when the target moved,
+        then upload the assets with --clobber. Without it a new draft is created and the
+        assets are uploaded plainly. Finally dispatches the workflow with the draft's id.
+        Returns the draft release object. Does not push and does not wait for the run.
+    #>
+    param([string]$Slug, [string]$Version, [string]$Sha, [string]$Notes,
+          $Reuse, [string[]]$Files)
+    if ($Reuse) {
+        $release = $Reuse   # resume: target is this commit or an ancestor (checked by the gate)
+        $old = Get-Target $release
+        if ($old -ine $Sha) {
+            Write-RelLog ("reusing existing draft id $($release.id), " +
+                "moving its target from $old to $Sha")
+            Update-DraftNotes -Slug $Slug -Release $release -Notes $Notes -Target $Sha | Out-Null
+            Assert-DraftTarget -Slug $Slug -Release $release -Sha $Sha | Out-Null
+        } else {
+            Update-DraftNotes -Slug $Slug -Release $release -Notes $Notes | Out-Null
+        }
+        Write-RelLog "reusing existing draft id $($release.id) $($release.html_url)"
+    } else {
+        $release = New-DraftRelease -Slug $Slug -Version $Version -Sha $Sha -Notes $Notes
+        Write-RelLog "draft release created: id $($release.id) $($release.html_url)"
+    }
+    foreach ($f in $Files) {
+        Add-ReleaseAsset -Slug $Slug -Tag "v$Version" -File $f -Clobber:([bool]$Reuse) | Out-Null
+    }
+    Start-ReleaseWorkflow -Slug $Slug -Version $Version -ReleaseId $release.id | Out-Null
+    return $release
 }
 
 function Push-ReleaseCommit {

@@ -254,3 +254,11 @@
   target_commitish), Assert-DraftTarget (re-reads the draft, aborts before upload on mismatch).
   release.ps1 logs "moving its target from <old> to <new>", PATCHes, re-reads, then uploads with
   --clobber. Nothing is deleted; dry-run makes zero network calls. 9 new self-tests (90 pass).
+
+## 2026-12-20 - release tooling review B1 fix
+- B1: release.ps1 called Assert-NoExistingRelease without -Repo, so ancestor-draft reuse could
+  never work in a real run. Now release.ps1 calls Get-ReusableDraft (always passes -Repo) and
+  Publish-ReleaseDraft (PATCH, re-read, --clobber upload, dispatch), both in ReleaseLib.ps1.
+  Assert-NoExistingRelease now throws when -Sha is given without -Repo.
+- M1: 8 new wiring self-tests (mock gh, temp repo): ancestor reuse sequence, no-move case,
+  non-ancestor and published refusals, new-draft path, -Repo throw, release.ps1 static check.

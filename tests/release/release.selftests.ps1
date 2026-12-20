@@ -403,7 +403,11 @@ function Use-Gh([scriptblock]$Reply) {
     $script:Rel.Gh = { param($a) [void]$script:sent.Add($a -join ' '); & $script:reply $a }
 }
 function Test-OnlyGets { -not ($script:sent | Where-Object { $_ -notlike 'api -X GET *' }) }
-function Get-Reusable { Assert-NoExistingRelease -Slug 'o/r' -Version '1.1.0' -Sha $shaB }
+# A plain local repo: the gate needs -Repo whenever -Sha is given (the sha never has to exist in it).
+$script:plainRepo = New-TestRepo
+function Get-Reusable {
+    Assert-NoExistingRelease -Slug 'o/r' -Version '1.1.0' -Sha $shaB -Repo $script:plainRepo
+}
 function New-TestDraft {
     New-DraftRelease -Slug 'o/r' -Version '1.1.0' -Sha $shaB -Notes 'n' -Attempts 3 -DelaySeconds 0
 }
@@ -701,6 +705,123 @@ Test-Case 'zip uses forward slashes, drops .pdb, and the checksum file has the a
     Assert-True ($names -contains 'include/items.txt' -and $names -contains 'INVedit.exe' -and -not ($names -contains 'INVedit.pdb')) "entries: $names"
     $line = [IO.File]::ReadAllText("$zip.sha256")
     Assert-True ($line -ceq "$hash  INVedit-v1.1.0.zip`n" -and $hash -match '^[0-9a-f]{64}$') "sha line: $line"
+}
+
+# ---- release.ps1 wiring of the reuse path (the v1.1.0 blocker B1 / review M1) ----
+# release.ps1 itself needs a full build and test run, so its lookup and write steps live in
+# two library functions (Get-ReusableDraft, Publish-ReleaseDraft) that it calls. These tests
+# run exactly that sequence in a temp repo against a mock gh that records every call.
+Test-Case 'wiring: -Sha without -Repo throws instead of silently refusing ancestors' {
+    Use-Gh { param($x) Gh-Ok '[]' }
+    $go = { Assert-NoExistingRelease -Slug 'o/r' -Version '1.1.0' -Sha $shaB }
+    Assert-True (Test-Throws $go '*needs -Repo*') 'must throw'
+    $go2 = { Get-ReusableDraft -Repo '' -Slug 'o/r' -Version '1.1.0' -Sha $shaB }
+    Assert-True (Test-Throws $go2 '*needs -Repo*') 'wrapper must throw too'
+    Assert-True ($script:sent.Count -eq 0) 'no gh call before the throw'
+}
+Test-Case 'wiring: release.ps1 reaches the gate only through Get-ReusableDraft' {
+    $text = Get-Content -LiteralPath (Join-Path $releaseDir 'release.ps1') -Raw
+    Assert-True ($text -notmatch 'Assert-NoExistingRelease') 'no direct gate call'
+    Assert-True ($text -match 'Get-ReusableDraft -Repo \$repo') 'wrapper gets -Repo $repo'
+    Assert-True ($text -match 'Publish-ReleaseDraft') 'publish step is the tested function'
+}
+# Mock gh for draft 489 whose target is $script:wDraftTarget; after the PATCH it reports the
+# release commit. Records every call in $script:sent and the PATCH body in $script:wBody.
+function Use-WiringGh([string]$DraftTarget, [string]$Moved, [bool]$Draft = $true) {
+    $script:wDraftTarget = $DraftTarget; $script:wMoved = $Moved; $script:wDraft = $Draft
+    $script:wBody = $null
+    Use-Gh {
+        param($x)
+        $c = $x -join ' '
+        $i = [array]::IndexOf($x, '--input')
+        if ($i -ge 0) { $script:wBody = [IO.File]::ReadAllText($x[$i + 1]) }
+        if ($c -like 'api -X GET repos/o/r/releases/489') {
+            return (Gh-Ok (New-RelJson 489 'v1.1.0' $true $script:wMoved))
+        }
+        if ($c -like 'api -X GET repos/o/r/releases*') {
+            return (Gh-Ok (New-RelList @((New-RelJson 489 'v1.1.0' $script:wDraft $script:wDraftTarget))))
+        }
+        return (Gh-Ok '{"id":489}')
+    }
+}
+Test-Case 'wiring: ancestor draft -> gates, reuse, PATCH, re-read, clobber upload, dispatch' {
+    $a = New-AncestryRepo
+    $script:Rel.LogFile = Join-Path $tmpRoot 'wiring.log'
+    Use-WiringGh $a.C1 $a.C2
+    $sha = Assert-CleanTreeOnBranch -Repo $a.Repo -Branch 'master'
+    Assert-True ($sha -eq $a.C2) 'gate 1 returns the release commit'
+    $reuse = Get-ReusableDraft -Repo $a.Repo -Slug 'o/r' -Version '1.1.0' -Sha $sha
+    Assert-True ($reuse.id -eq 489) 'ancestor draft returned for reuse'
+    Assert-True (Test-OnlyGets) 'lookup is read-only'
+    $files = @('a.zip', 'a.zip.sha256', 'a-tests.zip')
+    $rel = Publish-ReleaseDraft -Slug 'o/r' -Version '1.1.0' -Sha $sha -Notes 'N' -Reuse $reuse `
+        -Files $files
+    Assert-True ($rel.id -eq 489) 'returns the reused draft'
+    $log = Get-Content $script:Rel.LogFile -Raw
+    Assert-True ($log -like '*reusing existing draft id 489*') 'reuse logged'
+    Assert-True ($log -like "*moving its target from $($a.C1) to $sha*") 'target move logged'
+    $s = @($script:sent)
+    Assert-True ($s.Count -eq 7) "7 gh calls, got $($s.Count): $($s -join ' | ')"
+    Assert-True ($s[0] -like 'api -X GET repos/o/r/releases?*') "list: $($s[0])"
+    Assert-True ($s[1] -like 'api -X PATCH repos/o/r/releases/489 --input *') "patch: $($s[1])"
+    Assert-True ($s[2] -eq 'api -X GET repos/o/r/releases/489') "re-read: $($s[2])"
+    for ($k = 0; $k -lt 3; $k++) {
+        $want = "release upload v1.1.0 $($files[$k]) -R o/r --clobber"
+        Assert-True ($s[3 + $k] -eq $want) "upload $k : $($s[3 + $k])"
+    }
+    Assert-True ($s[6] -like 'workflow run release.yml *-f version=1.1.0*-f release_id=489') $s[6]
+    $o = $script:wBody | ConvertFrom-Json
+    $keys = @($o.PSObject.Properties.Name | Sort-Object) -join ','
+    Assert-True ($keys -eq 'body,target_commitish') "PATCH keys: $keys"
+    Assert-True ($o.target_commitish -eq $sha -and $o.body -eq 'N') 'PATCH values'
+}
+Test-Case 'wiring: a draft already at the release commit is reused without moving its target' {
+    $a = New-AncestryRepo
+    Use-WiringGh $a.C2 $a.C2
+    $reuse = Get-ReusableDraft -Repo $a.Repo -Slug 'o/r' -Version '1.1.0' -Sha $a.C2
+    Publish-ReleaseDraft -Slug 'o/r' -Version '1.1.0' -Sha $a.C2 -Notes 'N' -Reuse $reuse `
+        -Files @('a.zip') | Out-Null
+    $o = $script:wBody | ConvertFrom-Json
+    Assert-True (@($o.PSObject.Properties.Name) -join ',' -eq 'body') 'body only, no target'
+    $reread = $script:sent | Where-Object { $_ -eq 'api -X GET repos/o/r/releases/489' }
+    Assert-True (-not $reread) 'no re-read when the target did not move'
+}
+Test-Case 'wiring: a draft on a non-ancestor commit is refused with no write' {
+    $a = New-AncestryRepo
+    Use-WiringGh $a.Side $a.C2
+    Expect-Gate { Get-ReusableDraft -Repo $a.Repo -Slug 'o/r' -Version '1.1.0' -Sha $a.C2 } `
+        'release' 'nor an ancestor'
+    Assert-True (Test-OnlyGets) 'only GET calls'
+}
+Test-Case 'wiring: a published release for the tag is refused with no write' {
+    $a = New-AncestryRepo
+    Use-WiringGh $a.C1 $a.C2 $false
+    Expect-Gate { Get-ReusableDraft -Repo $a.Repo -Slug 'o/r' -Version '1.1.0' -Sha $a.C2 } `
+        'release' 'published release'
+    Assert-True (Test-OnlyGets) 'only GET calls'
+}
+Test-Case 'wiring: no existing release creates a new draft and uploads without --clobber' {
+    $a = New-AncestryRepo
+    $script:a = $a   # the mock below runs in another scope
+    $script:n = 0
+    Use-Gh {
+        param($x)
+        if ($x[0] -eq 'release' -and $x[1] -eq 'create') { return (Gh-Ok 'https://x/untagged-1') }
+        if ($x[0] -eq 'api' -and $x[3] -like 'repos/o/r/releases?*') {
+            $script:n++
+            if ($script:n -eq 1) { return (Gh-Ok '[]') }
+            return (Gh-Ok (New-RelList @((New-RelJson 77 'v1.1.0' $true $script:a.C2))))
+        }
+        return (Gh-Ok '')
+    }
+    $none = Get-ReusableDraft -Repo $a.Repo -Slug 'o/r' -Version '1.1.0' -Sha $a.C2
+    Assert-True ($null -eq $none) 'no existing release gives null'
+    $rel = Publish-ReleaseDraft -Slug 'o/r' -Version '1.1.0' -Sha $a.C2 -Notes 'N' -Reuse $null `
+        -Files @('a.zip')
+    Assert-True ($rel.id -eq 77) 'new draft id'
+    $up = @($script:sent | Where-Object { $_ -like 'release upload*' })
+    Assert-True ($up.Count -eq 1 -and $up[0] -notlike '*--clobber*') "upload: $up"
+    Assert-True ($script:sent[-1] -like 'workflow run*release_id=77') $script:sent[-1]
 }
 
 # ---- the real script: exit codes ----
