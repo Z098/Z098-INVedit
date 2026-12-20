@@ -298,3 +298,12 @@
 - Existing-tag check is now an exact match on refs/tags/v<VERSION> (m2). Long lines wrapped.
 - RELEASE_WORKFLOW.md: new section "Recovering from a failed publish" (no auto-delete).
 - New structural self-tests in tests/release/release.selftests.ps1. Needs push + re-review.
+
+## 2026-12-20 - GitHub final check: backup long-name test fixed
+- Run 50659750153 failed 1 of 288: Create_BackupNameTooLong_Throws_SourceUntouched (no
+  exception on the runner: long paths are enabled there, so the long backup name works).
+- Replaced it with Create_NoFreeBackupName_Throws_... (counter 999 taken, so BackupLogic
+  throws IOException on every machine) and made the long-name test accept either outcome
+  (throws, or a correct copy) while the source stays untouched. No production change.
+- Audit of the other tests found no further OS dependence (temp dirs, redirected
+  settings/log folders, private fixtures skip, invariant parsing). Bundle run: 289 passed.

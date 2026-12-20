@@ -181,16 +181,46 @@ namespace INVedit.Tests
 			Assert.Equal("keep me", File.ReadAllText(file));
 		}
 
+		/// <summary>
+		/// Deterministic failure on every machine: backup counter 999 is already taken, so no
+		/// free name is left (counters stop below 1000) and Create must throw without touching
+		/// the source or leaving a partial backup. Independent of OS path-length limits.
+		/// </summary>
 		[Fact]
-		public void Create_BackupNameTooLong_Throws_SourceUntouched()
+		public void Create_NoFreeBackupName_Throws_SourceUntouched_NoPartialBackup()
+		{
+			string file = MakeWorld("keep me");
+			string taken = file + ".20261220-103005-999.backup";
+			File.WriteAllText(taken, "old");
+			Assert.Throws<IOException>(() => BackupLogic.Create(file, T0));
+			Assert.Equal("keep me", File.ReadAllText(file));
+			Assert.Equal("old", File.ReadAllText(taken));
+			Assert.Single(Backups(file));
+		}
+
+		/// <summary>
+		/// A backup name past the classic path limit: depending on the OS (long path support)
+		/// Create either throws, or succeeds with a correct copy. In both cases the source is
+		/// unchanged and no partial backup remains.
+		/// </summary>
+		[Fact]
+		public void Create_BackupNameTooLong_ThrowsOrCopiesCorrectly_SourceUntouched()
 		{
 			string dir = TempDir();
 			int room = 245 - dir.Length - 1;
 			string file = Path.Combine(dir, new string('a', room - 4) + ".dat");
 			File.WriteAllText(file, "data");
-			Assert.ThrowsAny<Exception>(() => BackupLogic.Create(file, T0));
+			string backup = null;
+			try { backup = BackupLogic.Create(file, T0); }
+			catch (Exception) { }
 			Assert.Equal("data", File.ReadAllText(file));
-			Assert.Single(Directory.GetFiles(dir));
+			if (backup == null)
+				Assert.Single(Directory.GetFiles(dir));
+			else
+			{
+				Assert.Equal("data", File.ReadAllText(backup));
+				Assert.Equal(2, Directory.GetFiles(dir).Length);
+			}
 		}
 	}
 }
