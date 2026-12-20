@@ -302,7 +302,7 @@ namespace INVedit.Tests
 					Assert.Contains("removed old flat-layout", o);
 					Assert.False(Directory.Exists(Path.Combine(outDir, "include")));
 					Assert.Equal("keep", File.ReadAllText(Path.Combine(outDir, "mine.txt")));
-					Assert.Equal(new[] { "README-TESTKIT.txt", "TEST-GUIDE.txt", "mine.txt" }, System.Linq.Enumerable.ToArray(System.Linq.Enumerable.OrderBy(System.Linq.Enumerable.Select(Directory.GetFiles(outDir), f => Path.GetFileName(f)), x => x, StringComparer.Ordinal)));
+					Assert.Equal(new[] { "README-TESTKIT.txt", "TEST-GUIDE.txt", "copy-host-worlds.ps1", "mine.txt" }, System.Linq.Enumerable.ToArray(System.Linq.Enumerable.OrderBy(System.Linq.Enumerable.Select(Directory.GetFiles(outDir), f => Path.GetFileName(f)), x => x, StringComparer.Ordinal)));
 					Assert.True(Directory.Exists(Path.Combine(outDir, "build")) && Directory.Exists(Path.Combine(outDir, "worlds")));
 				Assert.True(File.Exists(Path.Combine(outDir, "build", "INVedit.exe")));
 					Assert.False(File.Exists(Path.Combine(outDir, "INVedit.exe")));

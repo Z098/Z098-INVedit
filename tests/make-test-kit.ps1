@@ -48,6 +48,10 @@ $first
 5. ALWAYS test on a COPY of a world: copy a folder from worlds\ first and open the copy. Never open the originals.
 6. This kit contains real player data. Do not commit it, upload it or share it.
 7. To send results back, just send the step numbers and Pass/Fail results (and short notes). Do not send world files.
+8. To fetch worlds from the host computer (not needed for testing): on the HOST computer, in this folder, run
+   powershell -ExecutionPolicy Bypass -File .\copy-host-worlds.ps1   (it reads the world folders in 'Minecraft folder on Z098.txt').
+9. Add -SmallOnly to copy just level.dat and the player files, or -RefreshWorlds to replace worlds that already exist here.
+   Each world is copied to worlds\<its folder name>, e.g. 1_12_2. Copied worlds hold real player data.
 "@
 }
 
@@ -85,6 +89,7 @@ if ($Unzipped) {
         }
     }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'human\TEST-GUIDE.txt') -Destination $outFull -Force
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'copy-host-worlds.ps1') -Destination $outFull -Force
     New-Readme $ver $true | Set-Content -LiteralPath (Join-Path $outFull 'README-TESTKIT.txt') -Encoding UTF8
     $size = (Get-ChildItem -LiteralPath $outFull -Recurse -File | Measure-Object Length -Sum).Sum
     Write-Host "test kit folder: $outFull ($([math]::Round($size / 1MB, 1)) MB)"
@@ -102,6 +107,7 @@ try {
         Copy-Item -LiteralPath $w.FullName -Destination (Join-Path $worlds $w.Name) -Recurse -Force
     }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'human\TEST-GUIDE.txt') -Destination $kit -Force
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'copy-host-worlds.ps1') -Destination $kit -Force
     New-Readme $ver $false | Set-Content -LiteralPath (Join-Path $kit 'README-TESTKIT.txt') -Encoding UTF8
     $zip = Join-Path $outFull "INVedit-testkit-$ver.zip"
     if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
