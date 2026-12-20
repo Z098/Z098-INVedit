@@ -26,9 +26,9 @@ The app version lives in `Properties/AssemblyInfo.cs` (currently 1.1.0 in develo
 
 Status key: done, in progress, planned.
 
-- Phase 0, Setup and fixtures: in progress. Real test worlds exist for 1.7.10, 1.12.2, 1.20.4, 1.21.4 and 26.4.1 and stay off GitHub; a gitignored private fixtures folder and a no-user-data scan come with v1.1.0. Fixture-capture plan is in git history (old `tests/human/00-capture-fixtures.md`).
+- Phase 0, Setup and fixtures: in progress. Real test worlds exist for 1.7.10, 1.12.2, 1.20.4, 1.21.4 and 26.4.1 and stay off GitHub; a gitignored private fixtures folder (filled by tests/setup-fixtures.ps1) and a no-user-data scan come with v1.1.0; tests/make-test-kit.ps1 builds the zip for testing on another computer. Fixture-capture plan is in git history (old `tests/human/00-capture-fixtures.md`).
 - Phase 1, Modernize build: mostly done. SDK-style net481 project builds clean. Test project added in Phase 2.
-- Phase 2, NBT engine: in progress. LongArray, modified UTF-8, ordered compounds, truncation fix, compression detection, net481 xUnit project. The byte-identical fixture round trip waits for the real fixtures.
+- Phase 2, NBT engine: in progress. LongArray, modified UTF-8, ordered compounds, truncation fix, compression detection, net481 xUnit project. The byte-identical fixture round trip now runs on the real 1.7.10 to 26.4.1 worlds (private fixtures) and passes.
 - Phase 3, Diagnostics: done (v1.1.0). Log file, `--selftest`, diagnostics report. UI scaling added in the same version.
 - Phase 4, Save I/O and safety: planned. DataVersion policy, session.lock check, backups, verify before replace.
 - Phase 5, Item model: planned. Per-era readers and writers over one shared item model.

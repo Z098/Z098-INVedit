@@ -737,7 +737,15 @@ namespace INVedit.Tests
 					any = true;
 					yield return new object[] { f };
 				}
-			// No fixtures captured yet (fixture capture pending, see ROADMAP.md Phase 0): one placeholder row.
+			// Real worlds (level.dat + player files) from tests/fixtures-private or INVEDIT_TEST_WORLDS, when present.
+			string priv = FixtureScanner.PrivateWorldsDir();
+			if (priv != null)
+				foreach (string f in Directory.GetFiles(priv, "*.dat", SearchOption.AllDirectories))
+				{
+					any = true;
+					yield return new object[] { f };
+				}
+			// No fixtures available: one placeholder row (the test returns).
 			if (!any) yield return new object[] { null };
 		}
 

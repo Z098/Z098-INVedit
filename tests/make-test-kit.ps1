@@ -1,0 +1,63 @@
+<#
+.SYNOPSIS
+  Builds the Debug app and creates ONE zip, INVedit-testkit-<InformationalVersion>.zip, for testing on another computer.
+.DESCRIPTION
+  Contents: the app (exe, dlls, items.txt, include/), worlds/<name>/ full copies of each world folder under
+  -WorldsSource, TEST-GUIDE.txt and README-TESTKIT.txt. The zip contains real player data: -Output must be OUTSIDE the
+  repository and the zip must not be committed or shared.
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$WorldsSource,
+    [Parameter(Mandatory)][string]$Output,
+    [switch]$SkipBuild
+)
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent $PSScriptRoot
+if (-not (Test-Path -LiteralPath $WorldsSource -PathType Container)) { Write-Error "WorldsSource not found: $WorldsSource"; exit 2 }
+New-Item -ItemType Directory -Force -Path $Output | Out-Null
+$outFull = (Resolve-Path -LiteralPath $Output).Path.TrimEnd('\')
+if ($outFull.StartsWith($repo, [StringComparison]::OrdinalIgnoreCase)) { Write-Error 'REFUSED: -Output must be outside the repository.'; exit 2 }
+
+if (-not $SkipBuild) {
+    & dotnet build (Join-Path $repo 'INVedit.sln') -c Debug --nologo -v q
+    if ($LASTEXITCODE -ne 0) { Write-Error 'build failed'; exit 1 }
+}
+$bin = Join-Path $repo 'bin\Debug\net481'
+$exe = Join-Path $bin 'INVedit.exe'
+if (-not (Test-Path -LiteralPath $exe)) { Write-Error "Not built: $exe"; exit 1 }
+$ver = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($exe).ProductVersion
+if (-not $ver) { Write-Error 'No product version on exe'; exit 1 }
+$ver = ($ver -split '\+')[0]
+
+$stage = Join-Path ([IO.Path]::GetTempPath()) ('invedit-testkit-' + [guid]::NewGuid().ToString('N'))
+$kit = Join-Path $stage "INVedit-testkit-$ver"
+try {
+    New-Item -ItemType Directory -Force -Path $kit | Out-Null
+    Copy-Item -Path (Join-Path $bin '*') -Destination $kit -Recurse -Force -Exclude '*.pdb'
+    if (-not (Test-Path (Join-Path $kit 'items.txt')) -and (Test-Path (Join-Path $bin 'include\items.txt'))) { Write-Verbose 'items.txt lives in include/' }
+    $worlds = Join-Path $kit 'worlds'
+    New-Item -ItemType Directory -Force -Path $worlds | Out-Null
+    foreach ($w in Get-ChildItem -LiteralPath $WorldsSource -Directory) {
+        Copy-Item -LiteralPath $w.FullName -Destination (Join-Path $worlds $w.Name) -Recurse -Force
+    }
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'human\TEST-GUIDE.txt') -Destination $kit -Force
+    @"
+INVEDIT TEST KIT $ver
+=====================
+1. Unzip this file to any folder (for example C:\INVeditTest). Do not run the exe from inside the zip.
+2. You need Windows with .NET Framework 4.8 or later.
+3. Run INVedit.exe from the unzipped folder.
+4. Open TEST-GUIDE.txt and follow it step by step.
+5. ALWAYS test on a COPY of a world: copy a folder from worlds\ first and open the copy. Never open the originals.
+6. This kit contains real player data. Do not commit it, upload it or share it.
+7. To send results back, just send the step numbers and Pass/Fail results (and short notes). Do not send world files.
+"@ | Set-Content -LiteralPath (Join-Path $kit 'README-TESTKIT.txt') -Encoding UTF8
+    $zip = Join-Path $outFull "INVedit-testkit-$ver.zip"
+    if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [IO.Compression.ZipFile]::CreateFromDirectory($kit, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)
+    Write-Host "test kit: $zip ($([math]::Round((Get-Item $zip).Length / 1MB, 1)) MB)"
+}
+finally { if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force } }
+exit 0

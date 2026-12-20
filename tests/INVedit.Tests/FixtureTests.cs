@@ -62,6 +62,15 @@ namespace INVedit.Tests
 			}
 		}
 
+		/// <summary>INVEDIT_TEST_WORLDS, else tests/fixtures-private in the repo; null when neither exists.</summary>
+		public static string PrivateWorldsDir()
+		{
+			string dir = Environment.GetEnvironmentVariable("INVEDIT_TEST_WORLDS");
+			string repoRoot = RepoRoot();
+			if (string.IsNullOrEmpty(dir) && repoRoot != null) dir = Path.Combine(repoRoot, "tests", "fixtures-private");
+			return !string.IsNullOrEmpty(dir) && Directory.Exists(dir) ? dir : null;
+		}
+
 		public static string RepoRoot()
 		{
 			string dir = AppDomain.CurrentDomain.BaseDirectory;
@@ -145,27 +154,103 @@ namespace INVedit.Tests
 		[Fact]
 		public void PrivateWorlds_LoadAsNbt_WhenPresent()
 		{
-			string dir = Environment.GetEnvironmentVariable("INVEDIT_TEST_WORLDS");
-			string repoRoot = FixtureScanner.RepoRoot();
-			if (string.IsNullOrEmpty(dir) && repoRoot != null) dir = Path.Combine(repoRoot, "tests", "fixtures-private");
-			if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir))
+			string dir = FixtureScanner.PrivateWorldsDir();
+			if (dir == null)
 			{
 				output.WriteLine("NOTICE: private fixtures not found (tests/fixtures-private/ or INVEDIT_TEST_WORLDS); real-world tests were skipped.");
 				return;
 			}
 			int count = 0;
-			foreach (string file in Directory.GetFiles(dir, "*.*", SearchOption.AllDirectories))
+			var failed = new List<string>();
+			foreach (string file in Directory.GetFiles(dir, "*.dat", SearchOption.AllDirectories))
 			{
-				string ext = Path.GetExtension(file).ToLowerInvariant();
-				if (ext != ".dat" && ext != ".inv") continue;
-				// Newer formats are not supported yet; only check that supported (1.7-style) files do not corrupt on a no-op round trip.
-				NbtTag tag;
-				try { tag = NbtTag.Load(file); }
-				catch (Exception ex) { output.WriteLine("NOTICE: " + Path.GetFileName(file) + " not loadable by this version: " + ex.Message); continue; }
-				Assert.NotNull(tag);
-				count++;
+				string rel = file.Substring(dir.Length).TrimStart((char)92, (char)47);
+				try { Assert.NotNull(NbtTag.Load(file)); count++; }
+				catch (Exception ex) { failed.Add(rel + ": " + ex.GetType().Name + " " + ex.Message); }
 			}
 			output.WriteLine("Loaded " + count + " private fixture file(s).");
+			Assert.True(failed.Count == 0, "Real world files the NBT reader could not load:\n" + string.Join("\n", failed));
+		}
+	}
+}
+
+namespace INVedit.Tests
+{
+	/// <summary>Runs tests/setup-fixtures.ps1 against fake worlds (destination is a throwaway ignored folder).</summary>
+	public class SetupFixturesScriptTests
+	{
+		static string Run(string script, string args, out int exit)
+		{
+			var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe",
+				"-NoProfile -ExecutionPolicy Bypass -File \"" + script + "\" " + args)
+			{ RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+			using (var p = System.Diagnostics.Process.Start(psi))
+			{
+				string o = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
+				p.WaitForExit();
+				exit = p.ExitCode;
+				return o;
+			}
+		}
+
+		[Fact]
+		public void CopiesOnlyLevelAndPlayerFiles_IsIdempotent_AndLeavesSourceAlone()
+		{
+			string repo = FixtureScanner.RepoRoot();
+			if (repo == null) return; // packaged bundle: no repository
+			string script = Path.Combine(repo, "tests", "setup-fixtures.ps1");
+			string id = Guid.NewGuid().ToString("N");
+			string src = Path.Combine(Path.GetTempPath(), "fxsrc-" + id);
+			string dest = Path.Combine(repo, "tests", "fixtures-private", "_selftest-" + id);
+			try
+			{
+				string w = Path.Combine(src, "9_9_9");
+				Directory.CreateDirectory(Path.Combine(w, "playerdata"));
+				Directory.CreateDirectory(Path.Combine(w, "region"));
+				File.WriteAllText(Path.Combine(w, "level.dat"), "a");
+				File.WriteAllText(Path.Combine(w, "level.dat_old"), "b");
+				File.WriteAllText(Path.Combine(w, "playerdata", "p.dat"), "c");
+				File.WriteAllText(Path.Combine(w, "playerdata", "p.dat_old"), "d");
+				File.WriteAllText(Path.Combine(w, "region", "r.mca"), "e");
+				int exit;
+				string o = Run(script, "-Source \"" + src + "\" -Destination \"" + dest + "\"", out exit);
+				Assert.True(exit == 0, o);
+				Assert.Contains("copied 2, unchanged 0", o);
+				Assert.True(File.Exists(Path.Combine(dest, "9_9_9", "level.dat")));
+				Assert.True(File.Exists(Path.Combine(dest, "9_9_9", "playerdata", "p.dat")));
+				Assert.False(File.Exists(Path.Combine(dest, "9_9_9", "level.dat_old")));
+				Assert.False(File.Exists(Path.Combine(dest, "9_9_9", "region", "r.mca")));
+				o = Run(script, "-Source \"" + src + "\" -Destination \"" + dest + "\"", out exit);
+				Assert.Contains("copied 0, unchanged 2", o);
+				Assert.Equal(5, Directory.GetFiles(src, "*", SearchOption.AllDirectories).Length);
+			}
+			finally
+			{
+				if (Directory.Exists(src)) Directory.Delete(src, true);
+				if (Directory.Exists(dest)) Directory.Delete(dest, true);
+			}
+		}
+
+		[Fact]
+		public void RefusesDestinationThatIsNotGitIgnored()
+		{
+			string repo = FixtureScanner.RepoRoot();
+			if (repo == null) return;
+			string src = Path.Combine(Path.GetTempPath(), "fxsrc-" + Guid.NewGuid().ToString("N"));
+			Directory.CreateDirectory(src);
+			string dest = Path.Combine(repo, "tests", "human", "_nope-" + Guid.NewGuid().ToString("N"));
+			try
+			{
+				int exit;
+				string o = Run(Path.Combine(repo, "tests", "setup-fixtures.ps1"), "-Source \"" + src + "\" -Destination \"" + dest + "\"", out exit);
+				Assert.NotEqual(0, exit);
+				Assert.Contains("REFUSED", o);
+			}
+			finally
+			{
+				Directory.Delete(src, true);
+				if (Directory.Exists(dest)) Directory.Delete(dest, true);
+			}
 		}
 	}
 }

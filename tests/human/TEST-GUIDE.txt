@@ -17,12 +17,14 @@ end. If a step fails, write what you saw in Notes and carry on.
 
 WHAT YOU NEED
 -------------
- 1. INVedit built here:
-      F:\Projects\vs2026\Z098-INVedit\bin\Debug\net481\INVedit.exe
-    If the exe is missing, open a terminal in F:\Projects\vs2026\Z098-INVedit
-    and type:   dotnet build INVedit.sln
- 2. Your Minecraft 1.7.10 test world. Use the 1.7.10 world for ALL of these
-    tests. Later versions are not supported yet.
+ 1. INVedit.exe from the unzipped test kit folder (INVedit-testkit-<version>).
+    Unzip the kit first; do not run the exe from inside the zip. You need
+    Windows with .NET Framework 4.8 or later. (On the development PC the
+    build at F:\Projects\vs2026\Z098-INVedit\bin\Debug\net481\INVedit.exe
+    can be used instead.)
+ 2. The 1.7.10 test world from the kit: the folder worlds\1_7_10. Do NOT
+    open the original; copy the folder first (step 1 below). Use the 1.7.10
+    world for ALL of these tests. Later versions are not supported yet.
  3. File Explorer and Notepad.
  4. Another program window to put behind INVedit (for example Notepad).
  5. The settings file:  %APPDATA%\INVedit\settings.ini
@@ -31,8 +33,8 @@ WHAT YOU NEED
 STEP 1  Setup (not a test, not in the results table)
   a. Close INVedit.
   b. In File Explorer make a new empty folder, for example Desktop\TestSaves.
-  c. Copy your 1.7.10 test world folder INTO TestSaves
-     (so TestSaves\<WorldName>\level.dat exists).
+  c. Copy the kit folder worlds\1_7_10 INTO TestSaves
+     (so TestSaves\1_7_10\level.dat exists).
   d. Delete %APPDATA%\INVedit\settings.ini if it exists.
   e. Start INVedit.exe and open the copy of the world's level.dat with the
      Open button (a tab with slots shows).
