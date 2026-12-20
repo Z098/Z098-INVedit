@@ -1,0 +1,130 @@
+# Final check and publish for a DRAFT release created by release/release.ps1.
+# Manual trigger only (the script dispatches it). It never builds the app: it tests the uploaded package.
+# One job, short timeout, duplicate runs cancelled, no push/PR/schedule triggers (keeps Actions minutes low).
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version, MAJOR.MINOR.PATCH (for example 1.1.0)'
+        required: true
+        type: string
+      release_id:
+        description: 'Numeric id of the draft release'
+        required: true
+        type: string
+
+concurrency:
+  group: release
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  final-check-and-publish:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      VERSION: ${{ inputs.version }}
+      RELEASE_ID: ${{ inputs.release_id }}
+    steps:
+      - name: Validate inputs and the draft release
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:VERSION -notmatch '^\d+\.\d+\.\d+$') { throw "Bad version '$env:VERSION'" }
+          if ($env:RELEASE_ID -notmatch '^\d+$') { throw "Bad release id '$env:RELEASE_ID'" }
+          $rel = gh api "repos/$env:REPO/releases/$env:RELEASE_ID" | ConvertFrom-Json
+          if (-not $rel.draft) { throw 'Release is not a draft; refusing.' }
+          if ($rel.tag_name -ne "v$env:VERSION") { throw "Draft tag is $($rel.tag_name), expected v$env:VERSION" }
+          $existing = gh api "repos/$env:REPO/git/matching-refs/tags/v$env:VERSION" | ConvertFrom-Json
+          if (@($existing).Count -gt 0) { throw "Tag v$env:VERSION already exists; refusing." }
+          "RELEASE_SHA=$($rel.target_commitish)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          if ($rel.target_commitish -notmatch '^[0-9a-f]{40}$') { throw 'Draft target_commitish must be a full commit sha.' }
+          # The release commit must be on master (reachable from the default branch).
+          $cmp = gh api "repos/$env:REPO/compare/$($rel.target_commitish)...master" | ConvertFrom-Json
+          if ($cmp.status -notin @('identical', 'ahead')) { throw "Commit is not on master (compare status: $($cmp.status))." }
+
+      - name: Download draft assets
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path dl | Out-Null
+          $rel = gh api "repos/$env:REPO/releases/$env:RELEASE_ID" | ConvertFrom-Json
+          $want = @("INVedit-v$env:VERSION.zip", "INVedit-v$env:VERSION.zip.sha256", "INVedit-v$env:VERSION-tests.zip")
+          foreach ($n in $want) {
+            $a = @($rel.assets | Where-Object { $_.name -eq $n })
+            if ($a.Count -ne 1) { throw "Expected exactly one asset named $n" }
+            curl.exe --fail --silent --show-error --location -H "Authorization: Bearer $env:GH_TOKEN" -H "Accept: application/octet-stream" -o "dl/$n" "https://api.github.com/repos/$env:REPO/releases/assets/$($a[0].id)"
+            if ($LASTEXITCODE -ne 0) { throw "Download of $n failed" }
+          }
+          Get-ChildItem dl | Format-Table Name, Length
+
+      - name: Verify SHA-256 and extract
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zipName = "INVedit-v$env:VERSION.zip"
+          $line = (Get-Content "dl/$zipName.sha256" -Raw).Trim()
+          if ($line -notmatch '^([0-9a-f]{64})  (\S+)$') { throw 'Bad checksum file format' }
+          if ($Matches[2] -ne $zipName) { throw "Checksum file names $($Matches[2])" }
+          $actual = (Get-FileHash "dl/$zipName" -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $Matches[1]) { throw "SHA-256 mismatch: expected $($Matches[1]) got $actual" }
+          Expand-Archive "dl/$zipName" -DestinationPath pkg
+          Expand-Archive "dl/INVedit-v$env:VERSION-tests.zip" -DestinationPath tests
+          if (-not (Test-Path pkg/INVedit.exe)) { throw 'INVedit.exe missing from package' }
+          if (-not (Test-Path tests/INVedit.Tests.dll)) { throw 'INVedit.Tests.dll missing from test bundle' }
+
+      - name: Packaged self-test
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = Start-Process -FilePath "$PWD/pkg/INVedit.exe" -ArgumentList '--selftest', '--log', "$PWD/selftest.log" -WorkingDirectory "$PWD/pkg" -Wait -PassThru
+          if (Test-Path selftest.log) { Get-Content selftest.log }
+          if ($p.ExitCode -ne 0) { throw "--selftest exit code $($p.ExitCode)" }
+          if (-not (Select-String -Path selftest.log -Pattern 'selftest PASSED' -Quiet)) { throw 'selftest did not report PASSED' }
+
+      - name: Prebuilt test bundle
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $out = dotnet vstest tests/INVedit.Tests.dll --TestAdapterPath:tests 2>&1 | ForEach-Object { "$_" }
+          $code = $LASTEXITCODE
+          $out | ForEach-Object { Write-Host $_ }
+          if ($code -ne 0) { throw "dotnet vstest exit code $code" }
+          $total = 0; $failed = 0
+          foreach ($l in $out) {
+            if ($l -match 'Failed:\s*(\d+),\s*Passed:\s*(\d+),\s*Skipped:\s*(\d+),\s*Total:\s*(\d+)') { $failed += [int]$Matches[1]; $total += [int]$Matches[4] }
+          }
+          if ($failed -gt 0) { throw "$failed test(s) failed" }
+          if ($total -le 0) { throw 'No tests were run' }
+
+      - name: Tag and publish (only reached if every check above passed)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = "v$env:VERSION"
+          $tagObj = gh api -X POST "repos/$env:REPO/git/tags" -f tag=$tag -f message="INVedit $tag" -f object=$env:RELEASE_SHA -f type=commit -f "tagger[name]=github-actions[bot]" -f "tagger[email]=41898282+github-actions[bot]@users.noreply.github.com" -f "tagger[date]=$((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))" | ConvertFrom-Json
+          gh api -X POST "repos/$env:REPO/git/refs" -f ref="refs/tags/$tag" -f sha=$tagObj.sha | Out-Null
+          gh api -X PATCH "repos/$env:REPO/releases/$env:RELEASE_ID" -F draft=false -f tag_name=$tag | Out-Null
+          Write-Host "Published $tag"
+
+      - name: Verify the published release
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = "v$env:VERSION"
+          $rel = gh api "repos/$env:REPO/releases/$env:RELEASE_ID" | ConvertFrom-Json
+          if ($rel.draft) { throw 'Release is still a draft' }
+          $ref = gh api "repos/$env:REPO/git/ref/tags/$tag" | ConvertFrom-Json
+          $tagObj = gh api "repos/$env:REPO/git/tags/$($ref.object.sha)" | ConvertFrom-Json
+          if ($tagObj.object.sha -ne $env:RELEASE_SHA) { throw 'Tag does not point at the release commit' }
+          New-Item -ItemType Directory -Force -Path verify | Out-Null
+          $zipName = "INVedit-v$env:VERSION.zip"
+          $a = @($rel.assets | Where-Object { $_.name -eq $zipName })
+          if ($a.Count -ne 1) { throw 'Published zip asset missing' }
+          curl.exe --fail --silent --show-error --location -H "Authorization: Bearer $env:GH_TOKEN" -H "Accept: application/octet-stream" -o "verify/$zipName" "https://api.github.com/repos/$env:REPO/releases/assets/$($a[0].id)"
+          $want = ((Get-Content "dl/$zipName.sha256" -Raw).Trim() -split '\s+')[0]
+          $got = (Get-FileHash "verify/$zipName" -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($got -ne $want) { throw "Published asset checksum mismatch ($got vs $want)" }
+          Write-Host "Verified $tag at $env:RELEASE_SHA; published asset matches its checksum."

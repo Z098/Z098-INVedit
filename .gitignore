@@ -39,3 +39,7 @@ tests/logs/
 
 # Private test worlds/inventories (bring your own; never committed)
 tests/fixtures-private/
+
+# Release script output and logs
+release/logs/
+release/out/

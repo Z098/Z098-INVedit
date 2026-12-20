@@ -14,9 +14,9 @@ Files are saved in the era they were read in; nothing is upgraded. Files newer t
 
 ## Versions
 
-The app version lives in `Properties/AssemblyInfo.cs` (currently 1.0.2 released, 1.1.0 in development). Only v1.1.0 is decided; later versions are proposals the user can change. A version is released only when the user asks.
+The app version lives in `Properties/AssemblyInfo.cs` (currently 1.1.0 in development). 1.0.2 was the assembly version inherited from the upstream project; it was not released from this repository. **v1.1.0 will be the first release of this repository** (no tags or GitHub releases exist yet). Only v1.1.0 is decided; later versions are proposals the user can change. A version is released only when the user asks.
 
-- **v1.1.0 (in development, 1.7 format only):** Phase 3 diagnostics, UI scaling (font size, scale presets, Settings window), plus the follow-ups from the scaling test: Segoe UI Bold item count font, "keep INVedit in front of other programs" option (off by default; editors always stay above the main window), worlds folder setting and empty-list message, separate "Save to world", Enchantment Editor and Book Editor fixes, README note on bringing your own test worlds, private fixtures folder. No new Minecraft version support in this build.
+- **v1.1.0 (first release, in development, 1.7 format only):** Phase 3 diagnostics, UI scaling (font size, scale presets, Settings window), plus the follow-ups from the scaling test: Segoe UI Bold item count font, "keep INVedit in front of other programs" option (off by default; editors always stay above the main window), worlds folder setting and empty-list message, separate "Save to world", Enchantment Editor and Book Editor fixes, README note on bringing your own test worlds, private fixtures folder. No new Minecraft version support in this build.
 - **v1.2.0 (proposed):** Phases 4 and 5: save safety, DataVersion policy, per-era item model; opens all five eras.
 - **v1.3.0 (proposed):** Phases 6 and 7: UI rewiring (offhand, equipment, Ender Chest), data sourcing; all five eras editable.
 - **v1.4.0 (proposed):** Phase 8: editors for every era.

@@ -32,7 +32,7 @@ This project uses Sonnet as the manager for testing work, delegating to agents (
 ## Where Tests Run
 
 - **Dev builds: tested and run locally.** All per-step and feature testing during development runs on the local machine. Nothing in dev is tested or run on GitHub (no GitHub Actions runs for dev work).
-- **Releases: tested on GitHub only.** Testing or running anything on GitHub is only for releases: the release package is uploaded to a draft GitHub release and tested there (e.g., GitHub Actions), then published only if the tests pass. No local testing for a release. See RELEASE_WORKFLOW.md.
+- **Releases: tested locally, then a final check on GitHub.** The release build is tested locally first (full automated suite via the release script, plus all human test plans for the release). Then the package is uploaded to a draft GitHub release and a GitHub Actions workflow on a Windows runner runs the final check (checksum, `--selftest`, prebuilt test suite) against the packaged files. It is published only if that passes. GitHub is never used to test or run dev work. See RELEASE_WORKFLOW.md.
 
 The same test scripts are used in both places.
 
@@ -125,6 +125,8 @@ When reviewing code:
 - Do tests validate behavior, not just execute?
 - Are edge cases tested?
 - Is coverage adequate for the code?
+
+**Review sign-off record**: every review writes `reviews/<yyyy-mm-dd>-<scope>-<shortsha>.md` with `Reviewed-Commit: <full sha>`, `Reviewer: <agent type/model>`, `Verdict: APPROVED` or `Verdict: BLOCKED`, findings, and fixes. The release script requires an APPROVED record for the release commit (see RELEASE_WORKFLOW.md).
 
 **Pass criteria**: No blockers identified; any concerns addressed or documented
 
@@ -271,12 +273,13 @@ If a test seems wrong, discuss with the team before removing it.
 
 ## Tools and Commands
 
-Add project-specific testing commands here:
-- **Run all tests**: [Command]
-- **Run tests for a file**: [Command]
-- **Run with coverage**: [Command]
-- **Watch mode**: [Command]
-- **Debug a failing test**: [Command]
+- **Run all tests (Windows)**: `powershell -File tests\run-tests.ps1` (or Test Explorer in Visual Studio). Builds `INVedit.sln`, runs `dotnet test`, runs the release-script self-tests, writes `tests/logs/<timestamp>.log`, exits non-zero on any failure or if zero tests ran
+- **Run tests for a file/class**: `dotnet test tests/INVedit.Tests --filter "FullyQualifiedName~NbtRoundTripTests"`
+- **Run with coverage**: `dotnet test tests/INVedit.Tests --collect:"XPlat Code Coverage"`
+- **Release script self-tests only**: `powershell -File tests\release\release.selftests.ps1`
+- **Headless app self-test**: `INVedit.exe --selftest --log selftest.log` (exit 0 = pass)
+- **Debug a failing test**: Visual Studio Test Explorer "Debug", or read `tests/logs/<timestamp>.log`
+- "Locally" means anywhere except GitHub. All tests and test scripts live under `tests/` and are shown in the Visual Studio test project.
 
 ## Testing Checklist
 

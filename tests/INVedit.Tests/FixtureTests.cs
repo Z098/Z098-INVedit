@@ -67,8 +67,7 @@ namespace INVedit.Tests
 			string dir = AppDomain.CurrentDomain.BaseDirectory;
 			while (dir != null && !File.Exists(Path.Combine(dir, "INVedit.sln")))
 				dir = Path.GetDirectoryName(dir);
-			if (dir == null) throw new InvalidOperationException("INVedit.sln not found above the test output folder.");
-			return dir;
+			return dir; // null when run from a packaged test bundle (no repository above the output folder)
 		}
 	}
 
@@ -119,7 +118,13 @@ namespace INVedit.Tests
 		[Fact]
 		public void CommittedFixtures_ContainNoUserSpecificData()
 		{
-			string root = Path.Combine(FixtureScanner.RepoRoot(), "tests");
+			string repo = FixtureScanner.RepoRoot();
+			if (repo == null)
+			{
+				output.WriteLine("NOTICE: no repository above the test output (packaged test bundle); the committed-fixture scan ran locally before the release.");
+				return;
+			}
+			string root = Path.Combine(repo, "tests");
 			string userName = Environment.UserName;
 			string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 			var problems = new List<string>();
@@ -141,8 +146,9 @@ namespace INVedit.Tests
 		public void PrivateWorlds_LoadAsNbt_WhenPresent()
 		{
 			string dir = Environment.GetEnvironmentVariable("INVEDIT_TEST_WORLDS");
-			if (string.IsNullOrEmpty(dir)) dir = Path.Combine(FixtureScanner.RepoRoot(), "tests", "fixtures-private");
-			if (!Directory.Exists(dir))
+			string repoRoot = FixtureScanner.RepoRoot();
+			if (string.IsNullOrEmpty(dir) && repoRoot != null) dir = Path.Combine(repoRoot, "tests", "fixtures-private");
+			if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir))
 			{
 				output.WriteLine("NOTICE: private fixtures not found (tests/fixtures-private/ or INVEDIT_TEST_WORLDS); real-world tests were skipped.");
 				return;
