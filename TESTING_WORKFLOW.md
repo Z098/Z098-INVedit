@@ -54,6 +54,7 @@ The same test scripts are used in both places.
 - One plan per feature (or per release) for the steps a person must perform, kept in the solution folder (e.g., `tests/human/`)
 - Each plan includes: feature and GitHub issue number, purpose, prerequisites/setup, numbered steps, expected result for each step, and a pass/fail and notes field
 - Written in plain language so the user can follow it without reading code
+- **Every human test plan has a clear step-by-step guide in plain text form** (`tests/human/<nn>-<feature>-guide.txt`, readable in Notepad): exact file paths and commands to type, what to click, what to expect after each step, and a results table at the end. It is added to the test project so it shows in Visual Studio. It is written when the feature is built, not later
 - Agents write the plan; the **user** performs it and reports results
 - Before a release, every human test plan item for the release must be marked passed by the user, or the user must explicitly approve releasing without it
 - Anything a script covers is not repeated in the human plan; the human plan only holds what scripts cannot do
