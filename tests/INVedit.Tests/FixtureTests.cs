@@ -253,4 +253,79 @@ namespace INVedit.Tests
 			}
 		}
 	}
+
+	/// <summary>Runs tests/make-test-kit.ps1 -Unzipped against a tiny fake worlds source and temp output.</summary>
+	public class MakeTestKitUnzippedTests
+	{
+		static string Run(string args, out int exit)
+		{
+			string repo = FixtureScanner.RepoRoot();
+			var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe",
+				"-NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine(repo, "tests", "make-test-kit.ps1") + "\" " + args)
+			{ RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+			using (var p = System.Diagnostics.Process.Start(psi))
+			{
+				string o = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
+				p.WaitForExit();
+				exit = p.ExitCode;
+				return o;
+			}
+		}
+
+		[Fact]
+		public void Unzipped_WritesLayout_KeepsExistingWorlds_RefreshOverwrites_RefusesRepoOutput()
+		{
+			string repo = FixtureScanner.RepoRoot();
+			if (repo == null) return;
+			if (!File.Exists(Path.Combine(repo, "bin", "Debug", "net481", "INVedit.exe"))) return; // needs a Debug build
+			string id = Guid.NewGuid().ToString("N");
+			string src = Path.Combine(Path.GetTempPath(), "kitsrc-" + id);
+			string outDir = Path.Combine(Path.GetTempPath(), "kitout-" + id);
+			string repoOut = Path.Combine(repo, "tests", "_kitnope-" + id);
+			try
+			{
+				Directory.CreateDirectory(Path.Combine(src, "8_8_8"));
+				Directory.CreateDirectory(Path.Combine(src, "9_9_9"));
+				File.WriteAllText(Path.Combine(src, "8_8_8", "level.dat"), "src8");
+				File.WriteAllText(Path.Combine(src, "9_9_9", "level.dat"), "src9");
+				string args = "-WorldsSource \"" + src + "\" -Output \"" + outDir + "\" -Unzipped -SkipBuild";
+				int exit;
+				string o = Run(args, out exit);
+				Assert.True(exit == 0, o);
+				Assert.Contains("world created: 8_8_8", o);
+				Assert.True(File.Exists(Path.Combine(outDir, "INVedit.exe")));
+				Assert.True(File.Exists(Path.Combine(outDir, "TEST-GUIDE.txt")));
+				Assert.True(File.Exists(Path.Combine(outDir, "worlds", "9_9_9", "level.dat")));
+				Assert.Empty(Directory.GetFiles(outDir, "*.pdb", SearchOption.AllDirectories));
+				Assert.Empty(Directory.GetFiles(outDir, "*.zip"));
+				string readme = File.ReadAllText(Path.Combine(outDir, "README-TESTKIT.txt"));
+				Assert.Contains("No Visual Studio or .NET SDK is needed", readme);
+				Assert.Contains("COPY of a world", readme);
+
+				// user edits a world and the guide; rerun keeps the world, refreshes the guide
+				string edited = Path.Combine(outDir, "worlds", "8_8_8", "level.dat");
+				File.WriteAllText(edited, "edited");
+				File.WriteAllText(Path.Combine(outDir, "TEST-GUIDE.txt"), "stale");
+				o = Run(args, out exit);
+				Assert.True(exit == 0, o);
+				Assert.Contains("world skipped (already exists): 8_8_8", o);
+				Assert.Equal("edited", File.ReadAllText(edited));
+				Assert.NotEqual("stale", File.ReadAllText(Path.Combine(outDir, "TEST-GUIDE.txt")));
+
+				o = Run(args + " -RefreshWorlds", out exit);
+				Assert.True(exit == 0, o);
+				Assert.Contains("world refreshed: 8_8_8", o);
+				Assert.Equal("src8", File.ReadAllText(edited));
+				Assert.Equal("src8", File.ReadAllText(Path.Combine(src, "8_8_8", "level.dat")));
+
+				o = Run("-WorldsSource \"" + src + "\" -Output \"" + repoOut + "\" -Unzipped -SkipBuild", out exit);
+				Assert.NotEqual(0, exit);
+				Assert.Contains("REFUSED", o);
+			}
+			finally
+			{
+				foreach (var d in new[] { src, outDir, repoOut }) if (Directory.Exists(d)) Directory.Delete(d, true);
+			}
+		}
+	}
 }
