@@ -272,3 +272,10 @@
   workflow dispatch). New-DraftRelease also returns draft and target. --clobber kept.
 - 4 new self-tests, wiring tests updated (101 release tests pass, total=297 reported).
 - Only provable live: that `gh release upload untagged-... --clobber` really uploads.
+
+## 2026-12-20 draft lookup accepts both tag forms (review B1 of 491e24f)
+- Real draft 489985834 now reports tag_name untagged-721a373ce608a0a24c3d (it said v1.1.0 right
+  after create), name "INVedit v1.1.0". New Test-OurDraft: draft + that name + tag v<ver> or
+  untagged-<hex>. Used by Select-DraftRelease and Assert-NoExistingRelease (published release
+  for the tag still refuses; other-name drafts ignored; several drafts refuse).
+  Get-DraftUploadTag accepts either tag form. 105 release self-tests pass, total=297.

@@ -412,19 +412,35 @@ function Get-Target {
     return ''
 }
 
+function Test-OurDraft {
+    <#
+    .SYNOPSIS
+        True when $Release is the draft this script makes for v<Version>.
+    .DESCRIPTION
+        A draft is ours when draft = true, its name is exactly "INVedit v<Version>" and its
+        tag_name is v<Version> or untagged-<hex>. GitHub reports a draft under either form
+        (v1.1.0 right after create, untagged-<hex> later; live runs). A non-draft is never ours.
+    #>
+    param($Release, [string]$Version)
+    if ($null -eq $Release -or $Release.draft -ne $true) { return $false }
+    $tag = "$($Release.tag_name)"
+    if ($tag -cne "v$Version" -and $tag -cnotmatch '^untagged-[0-9a-f]+$') { return $false }
+    $np = $Release.PSObject.Properties['name']
+    return [bool]($np -and "$($np.Value)" -ceq "INVedit v$Version")
+}
+
 function Select-DraftRelease {
     <#
     .SYNOPSIS
-        Picks the draft release for tag v<Version> that targets commit $Sha from a release list.
+        Picks our draft for v<Version> that targets commit $Sha from a release list.
     .DESCRIPTION
-        Matches on draft = true, tag_name = v<Version> and target_commitish = $Sha. The html_url is
-        never used: a draft's URL is "releases/tag/untagged-..." and carries no tag.
+        Matches Test-OurDraft (draft, name "INVedit v<Version>", tag v<Version> or untagged-<hex>)
+        and target_commitish = $Sha. The html_url is never used.
         Returns the single match, or $null for none. Throws when more than one matches.
     #>
     param($List, [string]$Version, [string]$Sha)
     $hits = @(@($List) | Where-Object {
-        $null -ne $_ -and $_.draft -eq $true -and $_.tag_name -eq "v$Version" -and
-        "$(Get-Target $_)" -ieq $Sha })
+        (Test-OurDraft $_ $Version) -and "$(Get-Target $_)" -ieq $Sha })
     if ($hits.Count -gt 1) {
         $ids = ($hits | ForEach-Object { $_.id }) -join ', '
         throw "more than one draft for v$Version targets $Sha (ids $ids). Nothing was deleted."
@@ -469,7 +485,8 @@ function Assert-NoExistingRelease {
     .SYNOPSIS
         Gate: refuses when a release for v<Version> exists, except a draft that may be reused.
     .DESCRIPTION
-        A published release (or any non-draft) for the tag always refuses; it is never touched.
+        A published release (any non-draft) for the tag always refuses; it is never touched.
+        Our drafts are found by Test-OurDraft (either tag form); other drafts are ignored.
         A single draft is returned for reuse only when -Sha is given and the draft's
         target_commitish equals it, or (with -Repo) is a commit that exists locally and is an
         ancestor of -Sha. The caller then moves the draft's target (Update-DraftNotes -Target).
@@ -487,14 +504,16 @@ function Assert-NoExistingRelease {
         Write-RelLog "DRYRUN would reuse a draft targeting this commit or an ancestor of it."
         return $null
     }
-    $found = @(Get-ReleaseList -Slug $Slug | Where-Object { $_.tag_name -eq "v$Version" })
-    if ($found.Count -eq 0) { return $null }
-    foreach ($r in $found) {
-        if ($r.draft -ne $true) {
+    $all = @(Get-ReleaseList -Slug $Slug)
+    foreach ($r in $all) {
+        if ($r.draft -ne $true -and $r.tag_name -eq "v$Version") {
             Stop-Gate 'release' ("a published release for v$Version exists (id $($r.id)); " +
                 'it is never touched. Ask the user.')
         }
     }
+    # Other drafts (another name or tag) are ignored, never matched.
+    $found = @($all | Where-Object { Test-OurDraft $_ $Version })
+    if ($found.Count -eq 0) { return $null }
     if ($found.Count -gt 1) {
         $ids = ($found | ForEach-Object { $_.id }) -join ', '
         Stop-Gate 'release' "more than one draft for v$Version exists (ids $ids). Ask the user."
@@ -685,8 +704,9 @@ function Get-DraftUploadTag {
     if ($Release.draft -ne $true) {
         throw "refusing to upload to release $($Release.id): it is not a draft."
     }
-    if ("$($Release.tag_name)" -ne "v$Version") {
-        throw "draft $($Release.id) has tag '$($Release.tag_name)', not v$Version."
+    $tn = "$($Release.tag_name)"
+    if ($tn -cne "v$Version" -and $tn -cnotmatch '^untagged-[0-9a-f]+$') {
+        throw "draft $($Release.id) has tag '$tn', not v$Version or untagged-<hex>."
     }
     $m = [regex]::Match("$($Release.html_url)", '/tag/([^/?#]+)$')
     $seg = if ($m.Success) { $m.Groups[1].Value } else { '' }

@@ -337,7 +337,7 @@ Test-Case 'a notes file wins and a missing one is refused' {
 Test-Case 'first release: no existing release passes; an existing draft is refused (never deleted)' {
     $script:Rel.Gh = { param($a) Gh-Ok '[]' }
     Assert-NoExistingRelease -Slug 'o/r' -Version '1.1.0'
-    $script:Rel.Gh = { param($a) if ($a[2] -ne 'GET') { throw "no non-GET call allowed: $($a -join ' ')" }; Gh-Ok '[{"id":9,"tag_name":"v1.1.0","draft":true}]' }
+    $script:Rel.Gh = { param($a) if ($a[2] -ne 'GET') { throw "no non-GET call allowed: $($a -join ' ')" }; Gh-Ok '[{"id":9,"tag_name":"v1.1.0","name":"INVedit v1.1.0","draft":true}]' }
     Expect-Gate { Assert-NoExistingRelease -Slug 'o/r' -Version '1.1.0' } 'release' 'id 9'
 }
 Test-Case 'first release: the draft is created with gh release create --draft, tag v1.1.0, the release commit and the notes' {
@@ -349,7 +349,7 @@ Test-Case 'first release: the draft is created with gh release create --draft, t
         if ($a[0] -eq 'release') { $i = [array]::IndexOf($a, '--notes-file'); $script:notesSeen = Get-Content -LiteralPath $a[$i + 1] -Raw; return (Gh-Ok 'https://github.com/o/r/releases/tag/untagged-abc') }
         if ($a[0] -eq 'api') {
             $t = '"target_commitish":"' + ('b' * 40) + '","html_url":"https://x/y"'
-            return (Gh-Ok ('[{"id":42,"tag_name":"v1.1.0","draft":true,' + $t + '}]'))
+            return (Gh-Ok ('[{"id":42,"tag_name":"v1.1.0","name":"INVedit v1.1.0","draft":true,' + $t + '}]'))
         }
         return (Gh-Err 'unexpected')
     }
@@ -388,12 +388,16 @@ Test-Case 'asset upload goes through gh release upload on the draft tag' {
 $script:shaA = 'a' * 40
 $script:shaB = 'b' * 40
 # One release object as the API returns it (a draft's html_url is "untagged-...", with no tag).
-function New-RelJson([int]$Id, [string]$Tag, [bool]$Draft, [string]$Sha, [string[]]$Assets = @()) {
+# -TagName overrides tag_name (a draft may report "untagged-<hex>"); -Name overrides the name.
+function New-RelJson([int]$Id, [string]$Tag, [bool]$Draft, [string]$Sha, [string[]]$Assets = @(),
+                     [string]$TagName = '', [string]$Name = '') {
+    if (-not $Name) { $Name = "INVedit $Tag" }
+    $tn = if ($TagName) { $TagName } else { $Tag }
     $d = if ($Draft) { 'true' } else { 'false' }
     $u = if ($Draft) { 'untagged-721a373ce608a0a24c3d' } else { $Tag }
     $as = '[' + (($Assets | ForEach-Object { '{"name":"' + $_ + '"}' }) -join ',') + ']'
-    '{"id":' + $Id + ',"tag_name":"' + $Tag + '","target_commitish":"' + $Sha + '",' +
-        '"name":"INVedit ' + $Tag + '","draft":' + $d + ',"prerelease":false,' +
+    '{"id":' + $Id + ',"tag_name":"' + $tn + '","target_commitish":"' + $Sha + '",' +
+        '"name":"' + $Name + '","draft":' + $d + ',"prerelease":false,' +
         '"assets":' + $as + ',' +
         '"html_url":"https://github.com/o/r/releases/tag/' + $u + '"}'
 }
@@ -851,6 +855,62 @@ Test-Case 'upload tag: taken from the verified draft html_url, never v<Version>'
     $bad.html_url = 'https://github.com/o/r/releases/tag/evil;name'
     $g3 = { Get-DraftUploadTag -Release $bad -Version '1.1.0' }
     Assert-True (Test-Throws $g3 '*cannot derive*') 'odd url refused'
+}
+# ---- both real draft shapes (v<ver> right after create, untagged-<hex> later) ----
+$script:uTag = 'untagged-721a373ce608a0a24c3d'
+Test-Case 'untagged form: lookup selects it; other-name draft ignored; mixed forms count' {
+    $l = New-RelList @((New-RelJson 1 'v1.1.0' $true $shaB @() $uTag 'Other name'),
+        (New-RelJson 489 'v1.1.0' $true $shaB @() $uTag))
+    $m = Select-DraftRelease -List ($l | ConvertFrom-Json) -Version '1.1.0' -Sha $shaB
+    Assert-True ($m.id -eq 489 -and $m.tag_name -ceq $uTag) 'untagged draft 489 chosen'
+    $two = New-RelList @((New-RelJson 1 'v1.1.0' $true $shaB @() $uTag),
+        (New-RelJson 2 'v1.1.0' $true $shaB))
+    $sel = { Select-DraftRelease -List ($two | ConvertFrom-Json) -Version '1.1.0' -Sha $shaB }
+    Assert-True (Test-Throws $sel '*more than one draft*') 'mixed forms count together'
+}
+Test-Case 'untagged form: reuse works, foreign-name draft ignored, publish and pairs refuse' {
+    $one = New-RelList @((New-RelJson 489 'v1.1.0' $true $shaB @() $uTag))
+    Use-Gh { param($a) Gh-Ok $one }
+    Assert-True ((Get-Reusable).id -eq 489) 'untagged draft reused'
+    Assert-True (Test-OnlyGets) 'only GET calls'
+    $oth = New-RelList @((New-RelJson 9 'v1.1.0' $true $shaA @() $uTag 'Something else'))
+    Use-Gh { param($a) Gh-Ok $oth }
+    Assert-True ($null -eq (Get-Reusable)) 'other-name draft ignored'
+    $pub = New-RelList @((New-RelJson 5 'v1.1.0' $false $shaB),
+        (New-RelJson 489 'v1.1.0' $true $shaB @() $uTag))
+    Use-Gh { param($a) Gh-Ok $pub }
+    Expect-Gate { Get-Reusable } 'release' 'published release'
+    $two = New-RelList @((New-RelJson 1 'v1.1.0' $true $shaB @() $uTag),
+        (New-RelJson 2 'v1.1.0' $true $shaB))
+    Use-Gh { param($a) Gh-Ok $two }
+    Expect-Gate { Get-Reusable } 'release' 'more than one draft'
+}
+Test-Case 'untagged form: upload uses the untagged name and no second draft is created' {
+    $d = (New-RelJson 489 'v1.1.0' $true $shaB @() $uTag) | ConvertFrom-Json
+    Assert-True ((Get-DraftUploadTag -Release $d -Version '1.1.0') -ceq $uTag) 'untagged name'
+    Use-Gh {
+        param($x)
+        if ($x[0] -eq 'api') { return (Gh-Ok (New-RelJson 489 'v1.1.0' $true $shaB @('a.zip') $uTag)) }
+        return (Gh-Ok 'ok')
+    }
+    Publish-ReleaseDraft -Slug 'o/r' -Version '1.1.0' -Sha $shaB -Notes 'N' -Reuse $d `
+        -Files @('C:\out\a.zip') | Out-Null
+    $up = @($script:sent | Where-Object { $_ -like 'release upload*' })
+    Assert-True ($up.Count -eq 1 -and $up[0] -like "release upload $uTag *") "upload: $up"
+    Assert-True (-not ($script:sent | Where-Object { $_ -like 'release create*' })) 'no create'
+}
+Test-Case 'real captured draft shape (public metadata only): reused, upload tag untagged-hex' {
+    $sha = 'ca2e57170d227979ebb5f8a60336cb20a3c6b8d6'
+    $real = '{"id":489985834,"html_url":"https://github.com/Z098/Z098-INVedit/releases/tag/' +
+        'untagged-721a373ce608a0a24c3d","tag_name":"untagged-721a373ce608a0a24c3d",' +
+        '"target_commitish":"' + $sha + '","name":"INVedit v1.1.0",' +
+        '"draft":true,"prerelease":false,"published_at":null,"assets":[]}'
+    Use-Gh { param($a) Gh-Ok "[$real]" }
+    $d = Assert-NoExistingRelease -Slug 'Z098/Z098-INVedit' -Version '1.1.0' -Sha $sha `
+        -Repo $script:plainRepo
+    Assert-True ($d.id -eq 489985834) 'real draft selected'
+    $t = Get-DraftUploadTag -Release $d -Version '1.1.0'
+    Assert-True ($t -ceq 'untagged-721a373ce608a0a24c3d') "tag $t"
 }
 Test-Case 'upload: a non-draft release is refused before any gh call' {
     Use-Gh { param($x) Gh-Ok '{}' }
