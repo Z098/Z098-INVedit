@@ -1,211 +1,252 @@
 INVEDIT HUMAN TEST GUIDE
-CURRENT TEST: VERSION 1.1.0 - COUNT FONT, STAY IN FRONT, WORLDS FOLDER, SAVE TO WORLD, EDITOR FIXES
+CURRENT TEST: VERSION 1.2.0 - MINECRAFT 1.7 AND 1.8 TO 1.12 (GitHub issue #2)
 ================================================================================
 This single guide is rewritten for whatever is being tested now. Older guides
-(including the UI scaling guide) are not kept; they live in git history.
+live in git history.
 
-Version: 1.1.0 (in development)
-Time needed: about 40 minutes
+Version: 1.2.0 (in development)
+Time needed: about 75 minutes
+Purpose: show that items edited in 1.7 and 1.8 to 1.12 worlds are right IN
+THE GAME, that newer worlds are refused, and that nothing is lost.
+
 
 HOW TO USE THIS GUIDE
 ---------------------
 Do the steps in order. Each step has small lettered actions (a, b, c...).
-Do ONE action at a time. After the last action of a step, compare the screen
-with the EXPECT line. Write Pass, Fail or Skipped in the RESULTS table at the
-end. If a step fails, write what you saw in Notes and carry on.
+Do ONE action at a time. Compare the screen with each EXPECT line. Write Pass,
+Fail or Skipped in the RESULTS table at the end. If a step fails, write what you
+saw in Notes and carry on.
+
+Three rules:
+ 1. Only ever open COPIES of the kit worlds. Never a world you care about.
+ 2. Never open a world in an older or newer Minecraft than the one it is from.
+ 3. After you have played a world, click Reload in INVedit before you edit it
+    again.
 
 
 WHAT YOU NEED
 -------------
- 1. build\INVedit.exe from the test kit folder (or from the unzipped
-    INVedit-testkit-<version> folder).
-    If it is a zip, unzip it first; do not run the exe from inside the zip. You need
-    Windows with .NET Framework 4.8.1 or later. (If you build it yourself, the
-    bin\Debug\net481 folder of your build can be used instead.)
- 2. The 1.7.10 test world from the kit: the folder worlds\1_7_10. Do NOT
-    open the original; copy the folder first (step 1 below). Use the 1.7.10
-    world for ALL of these tests. Later versions are not supported yet.
- 3. File Explorer and Notepad.
- 4. Another program window to put behind INVedit (for example Notepad).
- 5. The settings file:  %APPDATA%\INVedit\settings.ini
+ 1. build\INVedit.exe from the unzipped test kit folder. Windows with .NET
+    Framework 4.8.1 or later.
+ 2. The kit worlds: worlds\1_7_10, worlds\1_8_9, worlds\1_12_2, worlds\1_20_4,
+    worlds\1_21_4 and worlds\26_4_1. If one is not in the kit, mark the actions
+    that need it Skipped.
+ 3. Minecraft 1.7.10, 1.8.9 and 1.12.2, and the "saves" folder each one uses
+    (in MultiMC: right click the instance, Minecraft folder, then saves).
+ 4. A new folder Desktop\INVtest.
+ 5. File Explorer. For step 14: Command Prompt and Notepad. For step 13: Visual
+    Studio on the development computer.
+
+Words used below:
+  "open X"         Click Open (the big part) and choose the file.
+  "save to world"  Click the small arrow next to Save, click "Save to a world
+                   file (level.dat / playerdata)...", choose the level.dat of
+                   the SAME world as the tab, click Yes.
+  "bin"            The bin picture at the top right of the slots. Drag an item
+                   onto it to delete it.
 
 
 STEP 1  Setup (not a test, not in the results table)
-  a. Close INVedit.
-  b. In File Explorer make a new empty folder, for example Desktop\TestSaves.
-  c. Copy the kit folder worlds\1_7_10 INTO TestSaves (the copy is what you open)
-     (so TestSaves\1_7_10\level.dat exists).
-  d. Delete %APPDATA%\INVedit\settings.ini if it exists.
-  e. Start build\INVedit.exe and open the copy of the world's level.dat with the
-     Open button (a tab with slots shows).
-  f. Put some stacked items in the slots (for example 20 of something and 64
-     of something) using the item list on the right.
-  EXPECT: INVedit shows the inventory, with item counts at the bottom right of
-          the stacked slots.
+  a. Copy the kit folder worlds\1_7_10 into the 1.7.10 saves folder and rename
+     the copy to INV17.
+  b. Copy worlds\1_8_9 into the 1.8.9 saves folder and rename it to INV18.
+  c. Copy worlds\1_12_2 into the 1.12.2 saves folder and rename it to INV112.
+  d. Copy worlds\1_20_4, worlds\1_21_4 and worlds\26_4_1 into Desktop\INVtest.
+  e. Close Minecraft.
+  f. Start build\INVedit.exe.
 
 
-STEP 2  Item count font at 100 percent
-  a. Look at the count numbers on the stacked slots.
-  EXPECT: the numbers are bold, clean white text with a dark outline, in the
-          bottom right corner of the slot, not cut off, and easy to read.
+STEP 2  Open the three editable worlds
+  a. Open INV17\level.dat.
+  EXPECT: a tab named INV17. The frame around the slots is titled
+          "Format: Minecraft 1.7 or older". Items and armor show. There is no
+          offhand slot.
+  b. Click the inner tab "Ender Chest".
+  EXPECT: 27 slots, with the items the world's ender chest holds. Click the
+          inner tab "Inventory".
+  c. Open INV18\level.dat.
+  EXPECT: title "Format: Minecraft 1.8", items and armor show, no offhand slot.
+  d. Open INV112\level.dat.
+  EXPECT: title "Format: Minecraft 1.9 to 1.12 (DataVersion 1343)". An offhand
+          slot to the right of the armor holds the shield (it has no picture,
+          only the letters "shield").
+  e. Hold the mouse over the shield.
+  EXPECT: a tooltip that names minecraft:shield.
 
 
-STEP 3  Item count font at 125 percent
-  a. Click Settings. Set UI scale to 125%. Click OK.
-  b. Look at the count numbers.
-  EXPECT: the numbers grew with the slots, the outline has the same even
-          thickness on all sides, and the text is sharp (not blurry).
+STEP 3  Newer worlds are refused
+  a. Open INVtest\1_20_4\level.dat.
+  EXPECT: "This file is from Minecraft 1.13 to 1.20.4, which this version
+          cannot edit." No new tab.
+  b. Open INVtest\1_21_4\level.dat.
+  EXPECT: the same with "Minecraft 1.20.5 to 1.21.4". No new tab.
+  c. Open INVtest\26_4_1\level.dat.
+  EXPECT: the same with "Minecraft 1.21.5 to 26.4.1", followed by "This world
+          keeps its players in the players/data folder, which this version
+          cannot edit either." No new tab.
 
 
-STEP 4  Item count font at 200 percent
-  a. Click Settings. Set UI scale to 200%. Click OK.
-  b. Look at the count numbers.
-  EXPECT: same as step 3: bigger, even outline, sharp, inside the slot.
+STEP 4  Save without edits changes nothing
+  a. Click the INV17 tab and save to world.
+  EXPECT: the question starts "This overwrites INV17. Close the world in
+          Minecraft first. A .backup copy is made first. Continue?" and says
+          that 0 Ender Chest items will be removed or replaced. After Yes there
+          is no error. A file level.dat.<date>-<time>.backup is in INV17.
+  b. Do the same with the INV18 tab (choose INV18\level.dat).
+  c. Do the same with the INV112 tab (choose INV112\level.dat).
+  EXPECT: the question names "offhand and Ender Chest". No error.
+  d. Play INV17 in 1.7.10, look at the inventory, armor and ender chest, then
+     save and quit to the title screen. Do the same for INV18 in 1.8.9 and
+     INV112 in 1.12.2.
+  EXPECT: everything is as before in all three: items, counts, damage,
+          enchantments, names, book, head, armor, ender chest and (1.12.2) the
+          shield in the offhand.
+  e. Close Minecraft. Click Reload on each of the three tabs.
 
 
-STEP 5  Item count font at 300 percent
-  a. Click Settings. Set UI scale to 300%. Click OK.
-  b. Look at the count numbers.
-  c. Click Settings. Click "Reset to defaults". Click OK.
-  EXPECT: same as step 3 at 300 percent (the window may be limited by your
-          screen size; that is fine). After the reset the numbers are small
-          and clean again.
+STEP 5  Edit a 1.7.10 world
+  a. On the INV17 tab, type  diamond  in the Search box and drag "Diamond" to
+     an empty slot.
+  b. Click that slot and type 10 in the Count box, then click another slot.
+  c. Search  wool  and drag "Red Wool" to an empty slot.
+  d. Search  iron pickaxe  and drag it to an empty slot. Click the slot, type
+     100 in the Damage box, then click another slot.
+  EXPECT: the pickaxe shows a damage bar.
+  e. Click the OLD enchanted diamond sword (the one that came with the world),
+     then click Enchantment Editor.
+  EXPECT: no error. Sharpness 5 and Fire Aspect 2 are listed.
+  f. Click Sharpness in the list and set the level to 4.
+  g. Click Fire Aspect in the list and press the Delete key.
+  h. Add an Unbreaking level 3 (pick it in the name drop-down, set the level).
+  i. Close the editor. Click the new diamonds, click Item Editor, type the
+     Name  Kit Diamond  and the Lore  line one . Close the editor.
+  j. Search  tunic , drag "Leather Tunic" to an empty slot, click it, click Item
+     Editor, type  FF0000  in the Color box. Close the editor.
+  k. Search  quill , drag "Book and Quill" to an empty slot, click it, click
+     Book Editor, type  Hello  on page 1, check Signed, type Title  Kit  and
+     Author  Me . Close the editor.
+  l. Click the OLD written book, open Book Editor, change the text of page 1 to
+     Changed page . Uncheck Signed, then check Signed again.
+  EXPECT: Title and Author are still "Test Book" and "Tester". Close it.
+  m. Search  head , drag "Human Head" to an empty slot, click it, click Item
+     Editor and type  Notch  in the Player box. Close the editor.
+  n. Click the inner tab "Ender Chest". Drag "Red Wool" from the item list to an
+     empty slot. Drag the OLD item in the ender chest onto the bin. Click the
+     inner tab "Inventory".
+  o. Save to world.
+  EXPECT: the question says how many Ender Chest items will be removed or
+          replaced (at least 1). No error after Yes.
+  p. Play INV17 in 1.7.10. Check every item from a to n, including the ender
+     chest (place one if there is none). Then save and quit to the title.
+  EXPECT: every new item EXISTS in the game (version 1.1.0 failed here), with
+          the right count, damage, enchantments, name, lore, red colour, signed
+          books with their text, and Notch's head.
+  q. Close Minecraft and click Reload on the tab.
 
 
-STEP 6  Stay in front: option is off by default
-  a. Open Notepad. Click on Notepad so it is in front of INVedit.
-  EXPECT: Notepad covers INVedit (INVedit does NOT stay on top).
-  b. Click Settings.
-  EXPECT: the Settings window has a checkbox "Keep INVedit in front of other
-          programs" and it is NOT checked. Click Cancel.
+STEP 6  Edit a 1.8.9 world
+  a. Do actions a to n of step 5 on the INV18 tab.
+  b. Save to world.
+  c. Play INV18 in 1.8.9 and check everything as in step 5 p, then quit.
+  EXPECT: as in step 5. Book pages show plain text, not text in { } brackets
+          or quotes.
+  d. Close Minecraft and click Reload on the tab.
 
 
-STEP 7  Stay in front: turn it on
-  a. Click Settings. Check "Keep INVedit in front of other programs". Click OK.
-  b. Click on Notepad, then drag Notepad over INVedit.
-  EXPECT: INVedit stays in front of Notepad.
-  c. Click the Enchantment Editor button.
-  EXPECT: the Enchantment Editor opens in front of the main window AND in
-          front of Notepad. Close it.
-  d. Click About.
-  EXPECT: About is in front of the main window and in front of Notepad.
-          Close it.
+STEP 7  Edit a 1.12.2 world
+  a. Do actions a to n of step 5 on the INV112 tab.
+  b. Type  minecraft:shield  in the Search box and drag "Unknown item
+     minecraft:shield" to an empty slot.
+  EXPECT: a second shield, labelled "shield".
+  c. Save to world.
+  d. Play INV112 in 1.12.2 and check everything as in step 5 p, and the second
+     shield. Then quit to the title.
+  EXPECT: as in step 6.
+  e. Close Minecraft and click Reload on the tab.
 
 
-STEP 8  Stay in front: Cancel and turn it off
-  a. Click Settings. Uncheck the box. Click Cancel.
-  EXPECT: INVedit still stays in front of Notepad (Cancel changed nothing).
-  b. Click Settings. Uncheck the box. Click OK.
-  c. Click on Notepad.
-  EXPECT: Notepad now covers INVedit again.
-  d. Open the Enchantment Editor.
-  EXPECT: it is still in front of the main window. Close it.
+STEP 8  Offhand (1.12.2)
+  a. On the INV112 tab drag the shield from the offhand slot to an empty hotbar
+     slot (bottom row).
+  b. Save to world, then play INV112.
+  EXPECT: the offhand is empty and the shield is in the hotbar. Quit.
+  c. Click Reload. Drag that shield back to the offhand slot. Save to world,
+     play again.
+  EXPECT: the shield is in the offhand. Quit and click Reload.
 
 
-STEP 9  Stay in front: Reset to defaults and restart
-  a. Click Settings. Check the box. Click OK.
-  b. Click Settings. Click "Reset to defaults".
-  EXPECT: the box becomes unchecked. Click OK.
-  c. Click Settings. Check the box. Click OK. Close INVedit. Start it again.
-  d. Click on Notepad.
-  EXPECT: INVedit stays in front (the setting was remembered).
-  e. Close INVedit. Open settings.ini in Notepad and change the line
-     KeepInFront=true to KeepInFront=banana. Save it. Start INVedit.
-  f. Click on Notepad.
-  EXPECT: Notepad covers INVedit (bad value = default off) and INVedit does
-          not crash.
-  g. Click Settings and uncheck the box if it is checked. Click OK.
+STEP 9  Drag between versions
+  a. With the INV112 tab shown, hold Ctrl and drag the enchanted diamond sword
+     onto the INV17 tab header, wait for the tab to change, and drop it on an
+     empty slot.
+  EXPECT: a copy appears in INV17 with the same enchantments.
+  b. In the same way Ctrl drag "Red Wool" from INV17 to an empty slot of INV112.
+  c. Ctrl drag the shield from the INV112 offhand to an empty slot of INV17.
+  EXPECT: "Item 'minecraft:shield' cannot be converted: it is not in INVedit's
+          item list, so INVedit cannot tell whether Minecraft 1.7 has it."
+          Nothing moved; the shield is still in the offhand.
+  d. On INV112 click the sword, open Enchantment Editor, add Mending level 1,
+     close it.
+  e. In the same way as in a (tab header first), but without Ctrl, drag that
+     sword to an empty slot of INV17.
+  EXPECT: "The enchantment Mending on Diamond Sword does not exist in Minecraft
+          1.7." The sword is still in INV112.
+  f. Save both worlds to their own level.dat, then look in both games.
+  EXPECT: the copied sword is right in 1.7.10 and the wool in 1.12.2. Quit and
+          click Reload on both tabs.
 
 
-STEP 10  Worlds folder: empty-list message
-  a. Click Settings.
-  EXPECT: a "Worlds folder" box shows your Minecraft saves folder (normally
-          ...\AppData\Roaming\.minecraft\saves) and a Browse... button.
-          Click Cancel.
-  b. Click the small arrow next to the Open button.
-  EXPECT: either your worlds are listed, OR one greyed-out line says
-          "No worlds found in <folder>. Set the worlds folder in Settings."
-          (it is never an empty menu). Press Escape.
-  c. Click the small arrow next to the Save button.
-  EXPECT: the same list or message, then a line, then
-          "Save to a world file (level.dat / playerdata)...". Press Escape.
+STEP 10  A world played after opening is not overwritten
+  a. With INV17 reloaded, play INV17 in 1.7.10, move one item, save and quit.
+     Do NOT click Reload.
+  b. On the INV17 tab move another item, then save to world.
+  EXPECT: "Nothing was saved: the file changed since it was opened. Reload it
+          and edit it again." and a question to reload now.
+  c. Click Yes.
+  EXPECT: the tab shows the items as the game left them.
 
 
-STEP 11  Worlds folder: use your TestSaves folder
-  a. Click Settings. Click Browse... and choose the TestSaves folder you made
-     in step 1. Click OK in the folder window, then OK in Settings.
-  b. Click the small arrow next to Open.
-  EXPECT: one entry: Open from "<WorldName>". Click it.
-  EXPECT: the world opens in a new tab.
-  c. Close INVedit and start it again. Click Settings.
-  EXPECT: the Worlds folder box still shows TestSaves. Click Cancel.
-  d. Click Settings, click "Reset to defaults", click OK.
-  EXPECT: Open arrow no longer lists your TestSaves world (back to the
-          default saves folder or the "No worlds found" message).
-  e. Open %APPDATA%\INVedit\settings.ini in Notepad.
-  EXPECT: there is no WorldsFolder line (default folder is not stored).
-  f. Click Settings, set Worlds folder to TestSaves again, click OK.
+STEP 11  .inv files
+  a. On the INV17 tab click Save (the big part) and save Desktop\INVtest\a.inv.
+  b. On the INV112 tab click Save and save Desktop\INVtest\b.inv.
+  c. Close both tabs with Close tab. Open a.inv, then b.inv.
+  EXPECT: a.inv shows "Format: Minecraft 1.7 or older". b.inv shows "Format:
+          Minecraft 1.9 to 1.12 (DataVersion 1343)" with its offhand slot. The
+          items are the same as before.
+  d. Click the small arrow next to New and click "New inventory for Minecraft
+     1.8 to 1.12". Click Save and save INVtest\empty.inv. Close the tab and
+     open empty.inv.
+  EXPECT: an empty tab titled "Format: Minecraft 1.8 to 1.12".
 
 
-STEP 12  Plain Save writes .inv only
-  a. Open the TestSaves world's level.dat with the Open button (file dialog).
-  b. Click the main Save button (the big part, not the arrow).
-  EXPECT: a save dialog opens, offering a name ending in .inv (the world name),
-          and the file type is Inventory files (*.inv) only.
-  c. Save it to the Desktop as test1.inv.
-  EXPECT: test1.inv exists on the Desktop. level.dat was not changed. The tab
-          is now named test1.inv.
-  d. Click Save again and type the name  newworld.dat  . Click Save.
-  EXPECT: the file saved is newworld.inv (never a new .dat file).
+STEP 12  Restore a backup, and the layout at other scales
+  a. In the INV17 folder rename level.dat to level.dat.edited.
+  b. Copy the OLDEST level.dat.<date>-<time>.backup and name the copy level.dat.
+  c. Play INV17.
+  EXPECT: the world loads with the inventory it had before step 4. Quit.
+  d. In INVedit click Settings, set UI scale to 100%, OK. Open INV112\level.dat.
+  e. Look at the offhand slot and at both inner tabs. Repeat with 150% and 200%.
+  EXPECT: nothing is cut off or overlaps at any of the three scales.
+  f. Click Settings, "Reset to defaults", OK.
 
 
-STEP 13  Save to world, with backup
-  a. Click the small arrow next to Save.
-  EXPECT: entry Save to "<WorldName>" (from TestSaves), a line, and
-          "Save to a world file (level.dat / playerdata)...".
-  b. Click Save to "<WorldName>".
-  EXPECT: the drop-down menu closes and is gone BEFORE the question appears
-          (it never stays on top of the question). The question reads:
-          "This overwrites <WorldName>. A .backup copy is made first.
-          Continue?"
-  c. Click No.
-  EXPECT: nothing is saved, no .backup file appears.
-  d. Click the arrow, Save to "<WorldName>" again, then Yes.
-  EXPECT: saved with no error. In File Explorer, TestSaves\<WorldName> now has
-          a backup file named like level.dat.20261220-103005.backup (the date and
-          time of the save) next to level.dat.
-  e. Click the arrow, then "Save to a world file (level.dat / playerdata)...".
-  EXPECT: the drop-down menu is gone before the Open file window for .dat
-          files appears (the menu must not stay visible on top of or behind
-          the window). Choose the TestSaves level.dat.
-  f. Click Yes on the question.
-  EXPECT: saved with no error and a second, newer level.dat.<date-time>.backup
-          appears. The first backup is still there (older backups are kept; only
-          the newest 10 are kept).
+STEP 13  Visual Studio (development computer)
+  a. Open INVedit.sln in Visual Studio.
+  EXPECT: it opens without errors. Solution Explorer shows the folders Formats,
+          Model and Saves, legacy-ids.txt at the top level of the INVedit project
+          (next to items.txt, not in an include folder), and TEST-GUIDE.txt in the
+          test project.
+  b. Build the solution.
+  EXPECT: 0 errors, 0 warnings.
 
 
-STEP 14  Enchantment Editor shows names (1.7 item)
-  a. Add a diamond sword to a slot and click that slot.
-  b. Click Enchantment Editor. Do NOT touch any "unsafe" checkbox.
-  EXPECT: the list of enchantments (for example Sharpness, Unbreaking) is
-          already filled in with names.
-  c. Pick Sharpness and add it at level 3.
-  EXPECT: the sword shows the enchanted shine and the list shows
-          "Sharpness" with 3. Close the editor.
-
-
-STEP 15  Book editor: Signed checkbox
-  a. Add a Book and Quill (or a written book) to a slot and click that slot.
-  b. Click Book Editor.
-  EXPECT: Signed is a normal checkbox that clearly shows checked/unchecked.
-  c. Check Signed.
-  EXPECT: Title and Author are enabled (not grey) and you can type in them.
-  d. Type Title "Test" and Author "Me".
-  e. Uncheck Signed.
-  EXPECT: Title and Author stay visible but greyed, with the text kept.
-  f. Check Signed again.
-  EXPECT: Title and Author become editable again and still show Test and Me.
-  g. Close the Book Editor.
+STEP 14  (Optional) Inspect report holds no private data
+  a. In the test kit folder, open Command Prompt and run (one line):
+     build\INVedit.exe --inspect "%USERPROFILE%\Desktop\INVtest\26_4_1\level.dat"
+     --log "%USERPROFILE%\Desktop\inspect.txt"
+  b. Open Desktop\inspect.txt in Notepad.
+  EXPECT: an "INVedit inspect report" with the DataVersion and era. It holds no
+          player name, UUID or world folder path.
 
 
 RESULTS TABLE
@@ -214,19 +255,18 @@ Write Pass, Fail or Skipped. Step 1 is setup and is not listed.
 
 Step  What                                    Result   Notes
 ----  --------------------------------------  -------  --------------------
-2     Count font 100 percent
-3     Count font 125 percent
-4     Count font 200 percent
-5     Count font 300 percent, reset
-6     Stay in front off by default
-7     Stay in front on (editors, About)
-8     Stay in front Cancel and off
-9     Stay in front reset/restart/bad value
-10    Worlds folder shown, empty message
-11    Worlds folder TestSaves, remembered
-12    Plain Save writes .inv only
-13    Save to world, confirm, backup
-14    Enchantment Editor shows names
-15    Book editor Signed checkbox
+2     Open 1.7.10, 1.8.9 and 1.12.2
+3     Newer worlds refused
+4     Save without edits, check in game
+5     Edit 1.7.10, check in game
+6     Edit 1.8.9, check in game
+7     Edit 1.12.2, check in game
+8     Offhand (1.12.2)
+9     Drag between versions, refusals
+10    Played world is not overwritten
+11    .inv files
+12    Restore backup, scales
+13    Visual Studio
+14    Inspect report (optional)
 
 When done, tell Claude the results (or paste the table).

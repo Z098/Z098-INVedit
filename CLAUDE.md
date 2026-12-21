@@ -12,9 +12,10 @@ standalone `.inv` files: items, counts, durability, enchantments, written books,
 names/lore.
 
 Version 1.1.0 (first release of this repository) edits the Minecraft 1.7 inventory format
-only. The project is being updated step by step to the current Minecraft Java Edition; the
-plan is in `memory/update-plan.md` and the phases are in `ROADMAP.md`. An unfinished May 2024
-commit began a 1.20.4 migration (item ids changed to strings); it is still unfinished.
+only. Version 1.2.0 (on the `v1.2.0` branch, not yet released) edits 1.7 and 1.8 to 1.12 and
+refuses newer formats. The project is being updated step by step to the current Minecraft
+Java Edition; the plan is in `memory/update-plan.md` (v1.2.0: `memory/v1.2.0-plan.md`) and
+the phases are in `ROADMAP.md`.
 Source: github.com/Z098/Z098-INVedit. Public domain (see README).
 
 ## Common Commands
@@ -47,11 +48,12 @@ WinForms desktop app, loosely layered. Logic that can be tested without a window
 small `*Logic` / helper classes; the forms only call them.
 
 - **UI**: `MainForm.cs` (main window, quick-load world lists, update checker, Open and Save
-  drop-downs), `Page.cs` (one tab per open file, with 36 `ItemSlot`s), `ItemSlot.cs` /
-  `DeleteItemSlot.cs` (slot controls with drag/drop and the count font), `EditForm.cs`
-  (written-book editor), `EnchantForm.cs` (enchantment editor), `ItemDataForm.cs` (name,
-  lore, skull owner editor), `SettingsForm.cs` (font size, scale preset, keep in front,
-  worlds folder), `AboutForm.cs`.
+  drop-downs), `Page.cs` (one tab per open file: 36 inventory slots, armor, offhand and an
+  Ender Chest inner tab), `ItemSlot.cs` / `DeleteItemSlot.cs` (slot controls with drag/drop
+  and the count font), `EditForm.cs` (book editor), `EnchantForm.cs` (enchantment editor),
+  `ItemDataForm.cs` (name, lore, color, skull owner editor), `PlayerChooserForm.cs` (player
+  file for a world without one in `level.dat`), `SettingsForm.cs` (font size, scale preset,
+  keep in front, worlds folder), `AboutForm.cs`.
 - **Settings and scaling**: `Settings.cs` (key=value settings file, never throws),
   `ScaleCalculator.cs` (pure scale math), `UiScaler.cs` (applies the scale to forms),
   `CountFont.cs` (Segoe UI Bold item count font).
@@ -59,14 +61,23 @@ small `*Logic` / helper classes; the forms only call them.
   newest 10), `SaveLogic.cs` (save to world and path decisions), `WorldsLogic.cs` (worlds
   folder and world list), `FrontLogic.cs` (keep-in-front rule), `DeferLogic.cs` (closes a
   drop-down, then runs a dialog from the message queue), `EnchantLogic.cs` (enchantment
-  ids), `BookLogic.cs` (book signing fields).
-- **Diagnostics**: `Logger.cs` (log file), `Diagnostics.cs` (diagnostics report, error
-  dialogs), `CommandLine.cs` (`--selftest`, `--diagnostics`), `VersionInfo.cs` (release
-  versus dev version, informational version).
-- **Model**: `Item.cs` wraps an `NbtTag` compound; `Inventory.cs` loads/saves the Inventory
-  list.
-- **Data**: `Data.cs` parses `include/items.txt` (items, groups, enchantments, images).
-  `include/` is copied beside the exe by the csproj.
+  ids), `BookLogic.cs` (book pages and signing), `TabLogic.cs` (open, reload and save of
+  tabs), `DragLogic.cs` (what a slot makes of dragged data).
+- **Formats**: `Formats/` detects a file's era (`EraDetector.cs`, `DataVersionPolicy.cs`) and
+  holds one adapter per editable era (`EraAAdapter.cs`, `EraBAdapter.cs`, shared
+  `EraAdapterBase.cs`), including conversion between versions. `BookText.cs` handles JSON
+  book pages.
+- **Saves**: `Saves/WorldFile.cs` (open, era check, baseline) and `Saves/SafeWriter.cs`
+  (lock and changed-file checks, backup, verified temporary file, replace).
+- **Diagnostics**: `Logger.cs` (log file), `Diagnostics.cs` (diagnostics report, self test,
+  error dialogs), `Inspector.cs` (`--inspect` report without user data), `CommandLine.cs`
+  (`--selftest`, `--diagnostics`, `--inspect`, `--log`), `VersionInfo.cs` (release versus dev
+  version, informational version).
+- **Model**: `Item.cs` wraps an `NbtTag` compound and works through its era's adapter;
+  `Model/PlayerInventory.cs` loads and writes the `Inventory` and `EnderItems` lists.
+- **Data**: `Data.cs` parses `include/items.txt` (items, groups, enchantments, images) and
+  `include/legacy-ids.txt` (numeric id to 1.8-1.12 name). `include/` is copied beside the exe
+  by the csproj.
 - **NBT**: `NBT/*.cs` (reader, writer, tag classes) with `Utility/` big-endian helpers.
 - `Program.cs` is the entry point (also handles the old `-update` / `-finish` self-update
   arguments). `Platform.cs` detects the OS.
@@ -98,7 +109,8 @@ the token cost stays low; see "Using the Workflow Tool" in `PROGRAMMING_WORKFLOW
   `CLAUDE.md`, `ROADMAP.md` and the three `*_WORKFLOW.md` files. Session memory goes in the
   `memory/` subfolder here.
 - `include/`: item data and textures (`items.txt` plus ~700 PNG textures; currently
-  1.7.4-era numeric data).
+  1.7.4-era numeric data, and `legacy-ids.txt`).
+- `Formats/`, `Model/`, `Saves/`: era detection and adapters, the inventory model, safe save.
 - `images/`: UI icons.
 - `screens/`: screenshots.
 - `NBT/` and `Utility/`: low-level NBT and big-endian helper code.
@@ -111,11 +123,14 @@ the token cost stays low; see "Using the Workflow Tool" in `PROGRAMMING_WORKFLOW
 ### Data Model / State Management
 
 Items are NBT compounds (`id`, `Count`, `Slot`, `Damage`, and an optional `tag` holding
-enchantments `ench`, display name/lore, book fields, and skull owner) wrapped by `Item`. Slot
-numbering is the 1.7 scheme (0-8 hotbar, 9-35 main, 100-103 armor boots..head); there is no
-offhand support yet. A save navigates root -> Data -> Player -> Inventory. This is the old
-(pre-1.13 / pre-1.20.5) format and is what the next versions will change. User settings live
-in `%APPDATA%\INVedit\settings.ini`.
+enchantments `ench`, display name/lore, book fields, and skull owner) wrapped by `Item`. Era A
+(1.7) has a Short `id`; era B (1.8 to 1.12) has a `minecraft:` String `id` and JSON
+written-book pages. The catalog is numeric; adapters map it to names. Slots are 0-8 hotbar,
+9-35 main, 100-103 armor boots..head, -106 offhand (1.9 and later) and 0-26 in `EnderItems`.
+`PlayerInventory` keeps the original lists: unshown entries and unknown keys stay as they are.
+A `level.dat` player is at root -> Data -> Player; a player or `.inv` file has it at the root.
+A `.inv` also records its era (and version) in the root. Eras C-E (1.13 and later) are
+refused. User settings live in `%APPDATA%\INVedit\settings.ini`.
 
 ### External Dependencies
 
@@ -193,16 +208,16 @@ in `%APPDATA%\INVedit\settings.ini`.
 
 ## Common Pitfalls
 
-- **Only the 1.7 format is edited**: files from newer Minecraft versions load as plain NBT
-  but item ids, slots and tags are interpreted the 1.7 way. Do not save newer worlds until
-  the per-era support in ROADMAP.md exists.
-- **Offhand and equipment slots are unsupported**: `Inventory.cs` discards slots it does not
-  know (e.g. -106) with a warning, so those items are dropped on save.
-- **Unfinished 2024 migration**: setting a string on a TAG_Short `id` silently turns it into
-  TAG_String, which old Minecraft rejects; `include/items.txt` is still 1.7.4 numeric.
+- **Only eras A and B are edited** (1.7 to 1.12): 1.13 and later, and files whose format
+  cannot be told, are refused. Do not open them another way until ROADMAP.md's era exists.
+- **Eras differ**: go through the adapters in `Formats/`, never write an id or a book page
+  directly. A String `id` in a 1.7 file is unreadable to the game (the 1.1.0 bug), and
+  `include/items.txt` is still 1.7.4 numeric, so 1.8-1.12 items added later have no icon.
+- **No world lock before 1.13**: for eras A and B only the changed-file check protects
+  against a running game.
 - **Built-in updater**: it still uses plain HTTP to old mirrors with no integrity check and
-  has bugs (`Program.cs` checks `args[0]`; the `MainForm.cs` local variable `current` shadows
-  a field); it is slated to be replaced by a GitHub Releases updater.
+  has bugs (the `MainForm.cs` local variable `current` shadows a field); it is slated to be
+  replaced by a GitHub Releases updater.
 - **Test worlds are private**: real worlds never go into git; they live in the gitignored
   `tests/fixtures-private/`. Committed fixtures must hold no user data.
 - **Repo noise**: the committed `.vs/` folder should be cleaned up.
@@ -287,8 +302,8 @@ build copies `include/` next to the exe; if you moved the exe, move the `include
 with it.
 
 ### A saved world/inventory looks corrupted or items vanish
-Every save to a `.dat` first writes a timestamped backup next to it
+Before a save overwrites a `.dat` or `.inv` file, a timestamped backup is written next to it
 (`<file>.<yyyyMMdd-HHmmss>.backup`, newest 10 kept, see `BackupLogic.cs`); restore from the
-newest one. Then check for offhand/unknown slots (dropped on save) or a newer Minecraft
-format than the editor supports. The log file (see `Logger.cs`) and `INVedit.exe
---diagnostics <file>` help to investigate.
+newest one. Offhand and unknown slots are kept. Then check which Minecraft version the file is
+from (1.13 and later are refused). The log file (see `Logger.cs`), `INVedit.exe --diagnostics
+<file>` and `INVedit.exe --inspect <file>` help to investigate.

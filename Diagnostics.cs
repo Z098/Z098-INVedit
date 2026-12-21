@@ -32,7 +32,7 @@ namespace INVedit
             sb.AppendLine("Open tabs: " + tabs.Length);
             for (int i = 0; i < tabs.Length; i++)
                 sb.AppendLine("  Tab " + (i + 1) + ": " + tabs[i]);
-            sb.AppendLine("Log file: "+ Logger.Scrub(Logger.CurrentLogPath));
+            sb.AppendLine("Log file: " + Logger.Scrub(Logger.CurrentLogPath));
             sb.AppendLine("Last log lines:");
             foreach (string line in Logger.ReadLastLines(50)) sb.AppendLine("  " + line);
             return sb.ToString();

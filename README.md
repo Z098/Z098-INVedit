@@ -7,11 +7,22 @@ Features
 --------
 
 - Edit items, counts, durability, enchantments, names and lore, and written books.
+- Inventory, armor, offhand (1.9 and later) and Ender Chest.
 - Open `level.dat`, player `.dat` files and `.inv` files; tabs for several inventories.
+- Drag items between tabs of different versions; they are converted when both have them.
 - Items are divided into groups; a search box filters them.
 - Displays item damage as a bar if possible.
 - Quick load from your worlds folder.
-- Diagnostics: a log file, `--selftest` and `--diagnostics <file>` for bug reports.
+- Diagnostics: a log file, `--selftest`, `--diagnostics <file>` and `--inspect <file>` for
+  bug reports.
+
+### New in 1.2.0
+
+- **Minecraft 1.8 to 1.12** can be edited, as well as 1.7.
+- **Offhand slot** and **Ender Chest** tab.
+- **Safer saving**: the file is checked before it replaces the old one, and nothing is saved
+  if it changed since it was opened.
+- **Fix**: items added from the item list to a 1.7 world were lost when the game loaded it.
 
 ### New in 1.1.0
 
@@ -38,11 +49,13 @@ May work with Mono or Wine, but you'll have to test that yourself.
 Supported Minecraft versions
 ----------------------------
 
-Version 1.1.0 edits the **Minecraft 1.7 inventory format only**. Files from newer Minecraft
-versions can be opened as NBT but are not edited correctly, so do not save them. Support for
-newer versions (up to the current release) is planned step by step; see [ROADMAP.md](ROADMAP.md).
+Version 1.2.0 edits **Minecraft 1.7** and **1.8 to 1.12**. Files from 1.13 and later, and
+files whose format cannot be told, are refused and not changed. Items added in 1.8 to 1.12
+have no picture yet. Support for newer versions (up to the current release) is planned step
+by step; see [ROADMAP.md](ROADMAP.md).
 
-Always work on a copy of a world, or let INVedit make its backup, before editing.
+Close the world in Minecraft before you save to it. Always work on a copy of a world, or let
+INVedit make its backup, before editing.
 
 Running the tests (developers)
 ------------------------------

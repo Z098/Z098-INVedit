@@ -14,16 +14,17 @@ reading and saving every inventory format era in its own format. Full detail is 
 - Era E: 1.21.5 to 26.4.1 (`equipment` compound; DataVersion 5141 has no `Data.Player`
   in `level.dat`, the player is only in `players/data/<uuid>.dat`)
 
-Detection bands by DataVersion: below 1519 is B, 1519-3836 is C, 3837-4324 is D, 4325 and
-up is E. Files from an era the build does not edit, or newer than 26.4.1, are refused: they
-are never opened for saving. Files are saved in the era they were read in; nothing is
-upgraded.
+Detection bands by DataVersion: 100-1343 is B, 1519-3836 is C, 3837-4324 is D, 4325-5141
+is E. Below 100 and 1344-1518 (1.13 snapshots) are unknown. Files of an unknown format, from
+an era the build does not edit, or newer than 26.4.1, are refused: they are never opened for
+saving. Files are saved in the era they were read in; nothing is upgraded.
 
 Verified by real files (2026-12-21):
 
 - DataVersions 1343, 3700, 4189 and 5141. 1.7.10 and 1.8.9 both have none, so A and B are
-  told apart by the item `id` tag type (Short or String). A file with no items needs its own
-  rule (open).
+  told apart by the item `id` tag type (Short or String). A file with no items is told by
+  keys that only one era writes (player and `level.dat`), or in a `.inv` by INVedit's era
+  marker; otherwise a `.dat` file is refused.
 - Offhand is `Slot` -106 (a Byte; the NBT classes read it as 150) in 1.12.2, 1.20.4 and
   1.21.4. 26.4.1 uses `equipment.offhand`, with armor in `equipment.head`, `chest`, `legs`
   and `feet`, and its player is only in `players/data`.
@@ -44,7 +45,8 @@ user asks. Later versions are proposals the user can change.
 - **v1.1.1 (folded into v1.2.0; decided 2026-12-21, no separate release):** the hotfix for
   items added from the item list being saved with text ids in 1.7 files ships as part of
   v1.2.0, on the `v1.2.0` branch.
-- **v1.2.0 (planned, approved 2026-12-21):** era framework (one adapter per era, a
+- **v1.2.0 (built on the `v1.2.0` branch, not released; human test pending; approved
+  2026-12-21):** era framework (one adapter per era, a
   version-neutral stack that keeps unknown tags), safe save (refuse unknown, newer or
   mismatched eras), eras A and B editable, offhand slot kept (fixes the dropped-slot bug),
   missing-player handling. Eras C-E are refused with a clear message. Dragging between tabs
@@ -88,17 +90,21 @@ Status key: done, in progress, planned.
   computer. Richer items (enchanted, named, book, head, damaged tool, armor, offhand from
   1.12.2, ender chest) and the 1.8.9 world were added and verified on 2026-12-21 (issue #1).
 - Phase 1, Modernize build: done. SDK-style net481 project builds with 0 warnings.
-- Phase 2, NBT engine: done for v1.1.0. Byte-identical round trip passes on all five v1.1.0 worlds.
-- Phase 3, Diagnostics: done (v1.1.0). Log file, `--selftest`, diagnostics report.
-- Phase 4, Save I/O and safety: in progress. Timestamped backups are done; DataVersion
-  policy, session.lock check and verify before replace are planned (v1.2.0).
-- Phase 5, Item model: planned (v1.2.0). Per-era adapters over one shared stack model.
-- Phase 6, UI rewiring: planned (v1.2.0 and later). Offhand and armor slots, Ender Chest
-  tab, refusal banner.
+- Phase 2, NBT engine: done for v1.1.0. Byte-identical round trip passes on all five v1.1.0
+  worlds.
+- Phase 3, Diagnostics: done (v1.1.0). Log file, `--selftest`, diagnostics report. v1.2.0
+  adds `--inspect` and logs each open and save step.
+- Phase 4, Save I/O and safety: done in v1.2.0 (not released). Timestamped backups,
+  DataVersion policy, session.lock check, changed-file check and verify before replace.
+- Phase 5, Item model: done for eras A and B (v1.2.0). Per-era adapters over one shared
+  stack model; eras C-E follow with their versions.
+- Phase 6, UI rewiring: done for eras A and B (v1.2.0). Offhand slot, Ender Chest tab,
+  format label, refusal message; later eras may need more.
 - Phase 7, Data sourcing: planned (v1.3.0). Item catalog, names and icons from the user's
   own game files; textures from the game or a custom pack, with a bundled generic pack as
   the fallback.
-- Phase 8, Editors: planned (per era). Enchantments, books, names, lore, player heads.
+- Phase 8, Editors: done for eras A and B (v1.2.0), planned for later eras. Enchantments,
+  books, names, lore, player heads.
 - Phase 9, Self-update: planned (v2.0.0). GitHub Releases updater with SHA-256 check. It must
   also work with an installed copy from the v2.0.0 installer.
 - Phase 10, Release pipeline: ships v1.1.0; further hardening planned.

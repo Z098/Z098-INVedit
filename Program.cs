@@ -21,6 +21,12 @@ namespace INVedit
 			string inspect = CommandLine.Parse(args).InspectPath;
 			try { if (inspect != null) inspect = Path.GetFullPath(inspect); }
 			catch (Exception) { } // the report then says that the file cannot be read
+			// Checked before the first log line, which would otherwise change the file.
+			if (CommandLine.LogIsInspected(inspect, CommandLine.Parse(args).LogPath,
+			    Directory.GetCurrentDirectory(), AppDomain.CurrentDomain.BaseDirectory)) {
+				Environment.Exit(RefuseLog());
+				return;
+			}
 			Directory.SetCurrentDirectory(AppDomain.CurrentDomain.BaseDirectory);
 
 			CommandLineArgs cmd = CommandLine.Parse(args);
@@ -73,6 +79,18 @@ namespace INVedit
 			Application.Run(new MainForm(cmd.Files.ToArray()));
 		}
 		
+		/// <summary>Says that --log must not name the inspected file. It goes to the default
+		/// log and to standard error; the named file is not touched.</summary>
+		/// <returns>The exit code of an unreadable file.</returns>
+		private static int RefuseLog()
+		{
+			const string message = "--log must not name the file given to --inspect.";
+			Logger.Warn("Command line: " + message);
+			try { Console.Error.WriteLine(message); }
+			catch (IOException ex) { Logger.Warn("No standard error: " + ex.GetType().Name); }
+			return Inspector.Unreadable;
+		}
+
 		/// <summary>Writes the --inspect report to the log and to standard output, which is
 		/// only seen when it is redirected.</summary>
 		/// <param name="path">The file to describe.</param>

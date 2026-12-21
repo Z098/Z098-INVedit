@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 
 namespace INVedit
 {
@@ -32,6 +34,36 @@ namespace INVedit
     /// <summary>Reads the command line.</summary>
     public static class CommandLine
     {
+        /// <summary>
+        /// Whether --log names the file that --inspect reads. Logging there would append to
+        /// that file, so such a command line is refused. A relative log path is checked both
+        /// from the caller's folder, as the user means it, and from the app's folder, where the
+        /// logger would write it.
+        /// </summary>
+        /// <param name="inspectFullPath">The inspected file's full path, or null.</param>
+        /// <param name="logPath">The --log argument, or null.</param>
+        /// <param name="callerFolder">The folder the program was started from.</param>
+        /// <param name="appFolder">The folder of the program.</param>
+        /// <returns>True when both name the same file; false also for an unusable path.
+        /// </returns>
+        public static bool LogIsInspected(string inspectFullPath, string logPath,
+            string callerFolder, string appFolder)
+        {
+            if (inspectFullPath == null || string.IsNullOrEmpty(logPath)) return false;
+            try
+            {
+                foreach (string folder in new[] { callerFolder, appFolder })
+                    if (string.Equals(Path.GetFullPath(Path.Combine(folder, logPath)),
+                            inspectFullPath, StringComparison.OrdinalIgnoreCase))
+                        return true;
+            }
+            // No such path can be the inspected file.
+            catch (ArgumentException) { }
+            catch (NotSupportedException) { }
+            catch (PathTooLongException) { }
+            return false;
+        }
+
         /// <summary>Parses the arguments; null counts as none.</summary>
         public static CommandLineArgs Parse(string[] args)
         {

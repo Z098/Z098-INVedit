@@ -141,6 +141,45 @@ namespace INVedit.Tests
             Assert.DoesNotContain(Secret, text);
         }
 
+        [Theory]
+        [InlineData("p.dat")]
+        [InlineData("P.DAT")]
+        [InlineData(".\\p.dat")]
+        public void Exe_LogNamingTheInspectedFile_IsRefusedAndLeavesIt(string log)
+        {
+            string path = Save("p.dat", PlayerWithSecrets());
+            byte[] before = File.ReadAllBytes(path);
+            string exe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "INVedit.exe");
+            var start = new ProcessStartInfo(exe, "--inspect p.dat --log \"" + log + "\"")
+            {
+                UseShellExecute = false,
+                WorkingDirectory = Path.GetDirectoryName(path),
+                RedirectStandardError = true
+            };
+
+            using (Process process = Process.Start(start))
+            {
+                string error = process.StandardError.ReadToEnd();
+                Assert.True(process.WaitForExit(60000));
+                Assert.Equal(Inspector.Unreadable, process.ExitCode);
+                Assert.Contains("--log must not name", error);
+            }
+            Assert.Equal(before, File.ReadAllBytes(path));
+        }
+
+        [Fact]
+        public void LogIsInspected_ComparesBothFolders()
+        {
+            const string file = @"C:\caller\p.dat";
+            Assert.True(CommandLine.LogIsInspected(file, file, @"C:\x", @"C:\app"));
+            Assert.True(CommandLine.LogIsInspected(file, "p.dat", @"C:\caller", @"C:\app"));
+            Assert.True(CommandLine.LogIsInspected(
+                @"C:\app\p.dat", "p.dat", @"C:\caller", @"C:\app"));
+            Assert.False(CommandLine.LogIsInspected(file, "q.log", @"C:\caller", @"C:\app"));
+            Assert.False(CommandLine.LogIsInspected(null, "p.dat", @"C:\caller", @"C:\app"));
+            Assert.False(CommandLine.LogIsInspected(file, null, @"C:\caller", @"C:\app"));
+        }
+
         [Fact]
         public void Open_LogsTheEraAndARefusal()
         {

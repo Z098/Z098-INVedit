@@ -22,7 +22,7 @@ namespace INVedit
         /// </summary>
         public const int Editable = 0;
 
-        /// <summary>Exit code: the file could not be read.</summary>
+        /// <summary>Exit code: the file could not be read, or --log names it.</summary>
         public const int Unreadable = 1;
 
         /// <summary>Exit code: the file was read but would not be opened.</summary>

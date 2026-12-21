@@ -460,3 +460,13 @@
 - Review approved (reviews/2026-12-21-v1.2.0-s10-986b150.md, minor findings only). Full suite
   passed (646 tests).
 - Next: S11 (release preparation).
+
+## 2026-12-21 - v1.2.0 step S11 done (release preparation)
+
+- README, ROADMAP, CLAUDE.md and release/notes-v1.2.0.md describe 1.2.0 (bug note for the 1.1.0
+  text-id loss included). TEST-GUIDE.txt rewritten for 1.7, 1.8.9 and 1.12.2 in game and the
+  refusal of newer worlds; make-test-kit.ps1 warns about missing guide worlds.
+- `--inspect X --log X` is refused (S10 finding 2); Diagnostics spacing fixed.
+- Whole-release review approved (reviews/2026-12-21-v1.2.0-release-*.md); L1-L3 doc fixes
+  done. Full suite passed (650 tests).
+- Next: in-game human test (issue #2), then release only when the user asks.
