@@ -45,7 +45,8 @@ namespace INVedit
             {
                 CheckBox box = new CheckBox();
                 box.Size = new Size(26, 26);
-                box.Location = new Point(Width - 215 + (groups.Count / 12) * 27, 29 + (groups.Count % 12) * 27);
+                box.Location = new Point(Width - 215 + (groups.Count / 12) * 27,
+                    29 + (groups.Count % 12) * 27);
                 box.ImageList = Data.list;
                 box.ImageIndex = group.imageIndex;
                 box.Appearance = Appearance.Button;
@@ -70,7 +71,8 @@ namespace INVedit
 
         ImageList scaledImages;
 
-        /// <summary>Called by <see cref="UiScaler"/>: scales the pre-drawn images (item list and group buttons).</summary>
+        /// <summary>Called by <see cref="UiScaler"/>: scales the pre-drawn images (item list
+        /// and group buttons).</summary>
         public void ApplyScale(double factor)
         {
             try
@@ -78,8 +80,10 @@ namespace INVedit
                 int px = ScaleCalculator.Scale(16, factor);
                 boxItems.TileSize = ScaleCalculator.Scale(new Size(140, 19), factor);
 
-                // Same indices as Data.list, drawn with nearest neighbour so the pixel art stays sharp.
-                ImageList list = new ImageList() { ColorDepth = ColorDepth.Depth32Bit, ImageSize = new Size(px, px) };
+                // Same indices as Data.list, drawn with nearest neighbour so the pixel art stays
+                // sharp.
+                ImageList list = new ImageList()
+                    { ColorDepth = ColorDepth.Depth32Bit, ImageSize = new Size(px, px) };
                 for (int i = 0; i < Data.list.Images.Count; ++i)
                     using (Image original = Data.list.Images[i])
                         list.Images.Add(UiScaler.ScaleNearest(original, px, px));
@@ -91,7 +95,8 @@ namespace INVedit
                 foreach (CheckBox box in groups)
                 {
                     Data.Group group = (Data.Group)box.Tag;
-                    Image previous = box.Image; // always one we created below (the design uses ImageList)
+                    // Always one we created below (the design uses ImageList).
+                    Image previous = box.Image;
                     using (Image original = Data.list.Images[group.imageIndex])
                         box.Image = UiScaler.ScaleNearest(original, px, px);
                     if (previous != null) previous.Dispose();
@@ -108,10 +113,11 @@ namespace INVedit
                 if (!s.HasWindow) return;
                 List<Rectangle> areas = new List<Rectangle>();
                 foreach (Screen screen in Screen.AllScreens) areas.Add(screen.WorkingArea);
-                // Only the saved position is restored: the window is FixedSingle and its size always
-                // follows the font size and UI scale. The saved size (WindowWidth/Height) is kept in the
-                // settings file for information only.
-                Rectangle bounds = ScaleCalculator.ClampToAreas(new Rectangle(new Point(s.WindowX, s.WindowY), Size), areas);
+                // Only the saved position is restored: the window is FixedSingle and its size
+                // always follows the font size and UI scale. The saved size (WindowWidth/Height)
+                // is kept in the settings file for information only.
+                Rectangle bounds = ScaleCalculator.ClampToAreas(
+                    new Rectangle(new Point(s.WindowX, s.WindowY), Size), areas);
                 StartPosition = FormStartPosition.Manual;
                 Location = bounds.Location;
             }
@@ -128,17 +134,20 @@ namespace INVedit
                     if (form.ShowDialog(this) != DialogResult.OK) return;
                     form.ApplyTo(current);
                 }
-                if (!current.Save()) Diagnostics.ShowError("Could not save the settings.", current.LastSaveError);
+                if (!current.Save())
+                    Diagnostics.ShowError("Could not save the settings.", current.LastSaveError);
                 UiScaler.ApplyAll();
                 ApplyFront();
             }
             catch (Exception ex) { Diagnostics.ShowError("Could not change the settings.", ex); }
         }
 
-        /// <summary>Applies the 'Keep INVedit in front of other programs' setting to the main window and the open editor windows.</summary>
+        /// <summary>Applies the 'Keep INVedit in front of other programs' setting to the main
+        /// window and the open editor windows.</summary>
         void ApplyFront()
         {
-            FrontLogic.Apply(this, Settings.Current.KeepInFront, enchantForm, editForm, itemDataForm);
+            FrontLogic.Apply(
+                this, Settings.Current.KeepInFront, enchantForm, editForm, itemDataForm);
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e)
@@ -179,8 +188,10 @@ namespace INVedit
                 btnReload.Enabled = true;
                 NbtTag tag = NbtTag.Load(file);
                 if (tag.Type == NbtTagType.Compound && tag.Contains("Data")) { tag = tag["Data"]; }
-                if (tag.Type == NbtTagType.Compound && tag.Contains("Player")) { tag = tag["Player"]; }
-                if (tag.Type == NbtTagType.Compound && tag.Contains("Inventory")) { tag = tag["Inventory"]; }
+                if (tag.Type == NbtTagType.Compound && tag.Contains("Player"))
+                    tag = tag["Player"];
+                if (tag.Type == NbtTagType.Compound && tag.Contains("Inventory"))
+                    tag = tag["Inventory"];
                 if (tag.Name != "Inventory") { throw new Exception("Can't find Inventory tag."); }
                 Inventory.Load(tag, page.slots);
             }
@@ -199,7 +210,8 @@ namespace INVedit
                     if (info.Name == "level.dat")
                         str = "Are you sure you want to overwrite " + info.Directory.Name + "?";
                     else str = "Are you sure you want to overwrite '" + info.Name + "'?";
-                    DialogResult result = MessageBox.Show(str, "Question", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                    DialogResult result = MessageBox.Show(str, "Question",
+                        MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                     if (result != DialogResult.Yes) return;
                 }
                 // page.file only changes after the save succeeds (a failure keeps the old file)
@@ -219,12 +231,15 @@ namespace INVedit
                                         MessageBoxButtons.OK, MessageBoxIcon.Error);
                         return;
                     }
-                    root = NbtTag.CreateCompound("Inventory", NbtTag.CreateList(NbtTagType.Compound));
+                    root = NbtTag.CreateCompound(
+                        "Inventory", NbtTag.CreateList(NbtTagType.Compound));
                     tag = root;
                 }
                 if (tag.Type == NbtTagType.Compound && tag.Contains("Data")) { tag = tag["Data"]; }
-                if (tag.Type == NbtTagType.Compound && tag.Contains("Player")) { tag = tag["Player"]; }
-                if (tag.Type != NbtTagType.Compound || !tag.Contains("Inventory")) { throw new Exception("Can't find Inventory tag."); }
+                if (tag.Type == NbtTagType.Compound && tag.Contains("Player"))
+                    tag = tag["Player"];
+                if (tag.Type != NbtTagType.Compound || !tag.Contains("Inventory"))
+                    throw new Exception("Can't find Inventory tag.");
                 int converted = Inventory.Save(tag, page.slots);
                 if (info.Exists && info.Extension.ToLower() == ".dat")
                 {
@@ -290,7 +305,7 @@ namespace INVedit
             {
                 foreach (CheckBox box in groups) if (box.Checked)
                         foreach (Data.Item item in ((Data.Group)box.Tag).items)
-                            boxItems.Items.Add(new ListViewItem(item.name, item.imageIndex) { Tag = new Item(item.id, 0, 0, item.damage) });
+                            AddListed(item);
             }
             else
             {
@@ -301,15 +316,24 @@ namespace INVedit
                     id = testShort + "";
                     if (Data.items.ContainsKey(id))
                         foreach (Data.Item item in Data.items[id].Values)
-                            boxItems.Items.Add(new ListViewItem(item.name, item.imageIndex) { Tag = new Item(item.id, 0, 0, item.damage) });
-                    else boxItems.Items.Add(new ListViewItem("Unknown item " + id, 0) { Tag = new Item(id) });
+                            AddListed(item);
+                    else boxItems.Items.Add(
+                        new ListViewItem("Unknown item " + id, 0) { Tag = new Item(id) });
                 }
                 else foreach (CheckBox box in groups) if (box.Checked)
                             foreach (Data.Item item in ((Data.Group)box.Tag).items)
-                                if (item.name.IndexOf(boxSearch.Text, StringComparison.InvariantCultureIgnoreCase) >= 0)
-                                    boxItems.Items.Add(new ListViewItem(item.name, item.imageIndex) { Tag = new Item(item.id, 0, 0, item.damage) });
+                                if (item.name.IndexOf(boxSearch.Text,
+                                        StringComparison.InvariantCultureIgnoreCase) >= 0)
+                                    AddListed(item);
             }
             boxItems.EndUpdate();
+        }
+
+        /// <summary>Adds an items.txt entry to the item list.</summary>
+        void AddListed(Data.Item item)
+        {
+            boxItems.Items.Add(new ListViewItem(item.name, item.imageIndex)
+                { Tag = new Item(item.id, 0, 0, item.damage) });
         }
 
         void ItemMouseDown(object sender, MouseEventArgs e)
@@ -392,7 +416,8 @@ namespace INVedit
 
         void BtnSaveClick(object sender, EventArgs e)
         {
-            // Plain Save / Save As writes .inv files only. Worlds are saved from the drop-down (Save to world).
+            // Plain Save / Save As writes .inv files only. Worlds are saved from the drop-down
+            // (Save to world).
             Page page = (Page)tabControl.SelectedTab;
             saveFileDialog.FileName = SaveLogic.SuggestInvName(page.file, page.Text);
             if (SaveLogic.IsInvFile(page.file))
@@ -499,10 +524,15 @@ namespace INVedit
             try
             {
                 Clipboard.SetText(Diagnostics.BuildReport());
-                MessageBox.Show("Diagnostics report copied to the clipboard.\nLog file: " + Logger.CurrentLogPath,
-                                "Diagnostics", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(
+                    "Diagnostics report copied to the clipboard.\nLog file: "
+                        + Logger.CurrentLogPath,
+                    "Diagnostics", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
-            catch (Exception ex) { Diagnostics.ShowError("Could not copy the diagnostics report.", ex); }
+            catch (Exception ex)
+            {
+                Diagnostics.ShowError("Could not copy the diagnostics report.", ex);
+            }
         }
 
         void BtnAboutClick(object sender, EventArgs e)
@@ -563,7 +593,8 @@ namespace INVedit
 
         static readonly object SaveToFileTag = new object();
 
-        /// <summary>Fills a drop-down with one entry per world, or a disabled message when there are none.</summary>
+        /// <summary>Fills a drop-down with one entry per world, or a disabled message when there
+        /// are none.</summary>
         void FillWorldItems(ToolStripSplitButton button, string prefix)
         {
             button.DropDownItems.Clear();
@@ -575,11 +606,13 @@ namespace INVedit
                 none.Enabled = false;
                 return;
             }
-            ResourceManager manager = new ResourceManager("INVedit.Resources", GetType().Assembly);
+            ResourceManager manager =
+                new ResourceManager("INVedit.Resources", GetType().Assembly);
             Image world = (Image)manager.GetObject("world");
             foreach (WorldEntry entry in worlds)
             {
-                ToolStripItem item = button.DropDownItems.Add(prefix + "\u201E" + entry.Name + "\u201C", world);
+                ToolStripItem item = button.DropDownItems.Add(
+                    prefix + "\u201E" + entry.Name + "\u201C", world);
                 item.Tag = entry.LevelDat;
             }
         }
@@ -593,7 +626,8 @@ namespace INVedit
         {
             string file = e.ClickedItem.Tag as string;
             if (file == null) return;
-            // Close the menu first; open from the message queue so the menu is gone before any dialog or work.
+            // Close the menu first; open from the message queue so the menu is gone before any
+            // dialog or work.
             DeferLogic.AfterClose(this, CloseOpenMenu, delegate { Open(file); });
         }
 
@@ -613,7 +647,8 @@ namespace INVedit
         {
             FillWorldItems(btnSave, "Save to ");
             btnSave.DropDownItems.Add(new ToolStripSeparator());
-            ToolStripItem other = btnSave.DropDownItems.Add("Save to a world file (level.dat / playerdata)...");
+            ToolStripItem other = btnSave.DropDownItems.Add(
+                "Save to a world file (level.dat / playerdata)...");
             other.Tag = SaveToFileTag;
         }
 
@@ -624,8 +659,8 @@ namespace INVedit
             string file = e.ClickedItem.Tag as string;
             bool chooseFile = e.ClickedItem.Tag == SaveToFileTag;
             if (file == null && !chooseFile) return;
-            // Close the menu first; show the file dialog / confirmation from the message queue so the menu is
-            // gone before they appear (otherwise the drop-down stays on top of them).
+            // Close the menu first; show the file dialog / confirmation from the message queue so
+            // the menu is gone before they appear (otherwise the drop-down stays on top of them).
             DeferLogic.AfterClose(this, CloseSaveMenu, delegate
             {
                 string target = file;
@@ -645,17 +680,19 @@ namespace INVedit
             });
         }
 
-        /// <summary>Overwrites an EXISTING world file after a clear confirmation; Save makes the .backup copy first.</summary>
+        /// <summary>Overwrites an EXISTING world file after a clear confirmation; Save makes the
+        /// .backup copy first.</summary>
         void SaveToWorld(Page page, string file)
         {
             if (!SaveLogic.IsDatFile(file) || !File.Exists(file))
             {
-                MessageBox.Show(this, "Select an existing Minecraft .dat file. INVedit cannot create a new one.", "Save to world",
-                                MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(this,
+                    "Select an existing Minecraft .dat file. INVedit cannot create a new one.",
+                    "Save to world", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
-            DialogResult result = MessageBox.Show(this, SaveLogic.ConfirmText(file), "Save to world",
-                                                  MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            DialogResult result = MessageBox.Show(this, SaveLogic.ConfirmText(file),
+                "Save to world", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (result != DialogResult.Yes) return;
             Save(page, file, true);
         }
