@@ -342,3 +342,24 @@
 - Data shape findings are folded into ROADMAP.md (eras section).
 - Open: era A/B rule for a file with no items; compound SkullOwner is not covered.
 - Next: detailed v1.2.0 plan for user approval before any code.
+
+## 2026-12-21 - v1.2.0 plan approved; textures decision; v1.1.1 hotfix
+
+- v1.2.0 plan approved with the recommended option for D1-D9, saved in
+  memory/v1.2.0-plan.md. Changed after approval: D3 (dragging between tabs of different
+  editable eras) is now ALLOWED when the item exists in both; the stack converts through the
+  target era adapter. A missing item or feature is refused with a message, never dropped
+  silently. This applies to every editable era pair, including later eras. Plan S4, S7,
+  the S4/S7 tests and human test step 6 updated to match.
+- v1.1.1 (in progress): hotfix for items added from the item list saved with text ids
+  (plan bug 1). It goes before v1.2.0.
+- Textures: Mojang textures will no longer be shipped. v1.3.0 reads textures and names from
+  the user's installed game and supports custom texture/resource packs (moved from "Long
+  term"). A freely licensed generic pack (being chosen) is bundled for when Minecraft is not
+  available. Afterwards the old textures are removed from the repository and the v1.1.0
+  downloads are replaced. Add a "not an official Minecraft product" notice.
+- ROADMAP.md updated to match (versions, textures section, Phase 7, open decisions).
+- Requested by the user: the v2.0.0 installer is already in the roadmap.
+- Next: pick the generic texture pack; start v1.1.1 (hotfix) once the user asks for code.
+- Decided: no v1.1.1 release. The item id hotfix is part of v1.2.0 on the v1.2.0 branch
+  (ROADMAP.md and memory/v1.2.0-plan.md updated to match).

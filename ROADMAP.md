@@ -41,20 +41,41 @@ user asks. Later versions are proposals the user can change.
 - **v1.1.0 (released 2026-12-20; 1.7 format only):** diagnostics, UI scaling, Segoe UI Bold
   count font, keep-in-front option, worlds folder setting, separate "Save to world" with
   timestamped backups, editor fixes, release tooling.
-- **v1.2.0 (planned, approved 2026-12-20):** era framework (one adapter per era, a
+- **v1.1.1 (folded into v1.2.0; decided 2026-12-21, no separate release):** the hotfix for
+  items added from the item list being saved with text ids in 1.7 files ships as part of
+  v1.2.0, on the `v1.2.0` branch.
+- **v1.2.0 (planned, approved 2026-12-21):** era framework (one adapter per era, a
   version-neutral stack that keeps unknown tags), safe save (refuse unknown, newer or
   mismatched eras), eras A and B editable, offhand slot kept (fixes the dropped-slot bug),
-  missing-player handling. Eras C-E are refused with a clear message. Its prerequisite, richer
-  fixtures and a 1.8 world, is done.
+  missing-player handling. Eras C-E are refused with a clear message. Dragging between tabs
+  of different editable eras converts the item when it exists in both. A feature the target
+  version lacks is refused with a message, never dropped silently (decided 2026-12-21; applies
+  to every pair of editable eras). Its prerequisite, richer fixtures and a 1.8 world, is
+  done. The approved plan is in `memory/v1.2.0-plan.md`.
 - **v1.3.0 (planned):** era C editable, plus item data sourcing (hybrid: an authored
   catalog of facts in the repo; names and icons read from the user's own Minecraft jar).
+  The jar is found from the saves folder by walking up from it: official launcher
+  `.minecraft\versions\<version>\<version>.jar` beside saves; MultiMC
+  `libraries\com\mojang\minecraft\<version>\` under the MultiMC root, above `instances\`.
+  A manual choice is the fallback. The MultiMC path is not yet verified on a real install.
+  Textures and custom resource packs are part of this release (see Textures below).
 - **v1.4.0 (planned):** era D editable.
 - **v1.5.0 (planned):** era E editable (armor and offhand in `equipment`).
-- **v2.0.0 (proposed):** GitHub Releases self-update and release pipeline hardening.
-- **Long term (proposed, no version yet):** resource pack support: show item textures and
-  names from the user's own resource packs, including custom items a pack defines (custom
-  model data or item model). Builds on the v1.3.0 item data sourcing; pack files are read
-  locally and never copied into the repository.
+- **v2.0.0 (proposed):** GitHub Releases self-update, an installer for the app, and release
+  pipeline hardening. The self-update must work with an installed copy.
+
+## Textures (decided 2026-12-21)
+
+- Mojang textures will no longer be shipped with the app.
+- v1.3.0 reads textures and names from the user's installed game and supports custom
+  texture and resource packs (the former "Long term" item, now in v1.3.0): item textures and
+  names from the user's own packs, including custom items a pack defines (custom model data
+  or item model). Pack files are read locally and never copied into the repository.
+- A freely licensed generic pack (being chosen) is bundled for when Minecraft is not
+  available.
+- Once that works, the old Mojang textures are removed from the repository and the v1.1.0
+  downloads are replaced.
+- Add a notice that the app is not an official Minecraft product (in the app and README).
 
 ## Phases
 
@@ -75,15 +96,20 @@ Status key: done, in progress, planned.
 - Phase 6, UI rewiring: planned (v1.2.0 and later). Offhand and armor slots, Ender Chest
   tab, refusal banner.
 - Phase 7, Data sourcing: planned (v1.3.0). Item catalog, names and icons from the user's
-  own game files.
+  own game files; textures from the game or a custom pack, with a bundled generic pack as
+  the fallback.
 - Phase 8, Editors: planned (per era). Enchantments, books, names, lore, player heads.
-- Phase 9, Self-update: planned (v2.0.0). GitHub Releases updater with SHA-256 check.
+- Phase 9, Self-update: planned (v2.0.0). GitHub Releases updater with SHA-256 check. It must
+  also work with an installed copy from the v2.0.0 installer.
 - Phase 10, Release pipeline: ships v1.1.0; further hardening planned.
 
 ## Open decisions
 
-- Packaging (framework-dependent or self-contained).
-- Whether the 1.7 PNGs and `items.txt` already shipped in v1.1.0 stay (licensing question).
+- Packaging (framework-dependent or self-contained). The v2.0.0 installer's technology is
+  not chosen yet; whichever is picked, self-update must work with an installed copy.
+- Decided 2026-12-21: Mojang textures are no longer shipped (see Textures above). Still open:
+  which freely licensed generic pack to bundle (being chosen), and whether `items.txt`
+  shipped in v1.1.0 stays (licensing question).
 - Decided 2026-12-20: names and icons come from the user's own Minecraft jar (hybrid); stay
   on .NET Framework 4.8.1; keep today's player-file choice when both level and player files
   hold a player; the data generator is run here by an agent.
