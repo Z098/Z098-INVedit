@@ -66,3 +66,14 @@ Status: user approved the plan on 2026-12-19 with decision E resolved as below; 
 
 ## 7. Sources
 patchbot.io Java Edition 26.4; bisecthosting.com 26.4 overview; minecraft.wiki: Data_version, Java_Edition_26.1/Development_versions, Java_Edition_26.1-snapshot-1, Player.dat_format, Java_Edition_25w03a, Data_component_format, Tutorial:Running_the_data_generator; github.com/MinecraftCommands/wiki pull 9; minecraft.net/en-us/eula.
+
+## 8. Decisions of 2026-12-20 (supersede the era list above where they differ)
+- Eras A (1.7), B (1.8-1.12), C (1.13-1.20.4), D (1.20.5-1.21.4), E (1.21.5-26.4.1); see
+  ROADMAP.md for details. String ids start at 1.8. 26.4.1 (DataVersion 5141) has no
+  Data.Player in level.dat.
+- One adapter per era over a version-neutral stack that owns the original NBT compound.
+- Releases: v1.2.0 eras A and B; v1.3.0 era C plus data; v1.4.0 era D; v1.5.0 era E.
+- v1.2.0 refuses eras C-E and anything newer than 26.4.1 (no read-only mode).
+- Data: hybrid. Authored catalog in repo; names and icons from the user's own jar.
+- User adds richer fixtures and a 1.8 world before v1.2.0. Agent runs the data generator.
+- Stay on .NET Framework 4.8.1. Keep today's player-file choice.
