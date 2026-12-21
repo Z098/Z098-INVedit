@@ -316,3 +316,19 @@
 - Downloaded zip SHA-256 matched the .sha256 file. Repository visibility: public.
 - Live failures fixed on the way: draft id lookup, upload by untagged name, workflow tag
   check, native exit codes in the publish step, a long-path-dependent backup test.
+
+## 2026-12-20 - Version support planned and approved
+
+- Plan agent read the five private worlds (key names and types only). Findings: string ids
+  start at 1.8; 26.4.1 (DataVersion 5141) has no Data.Player in level.dat.
+- User decisions: split eras C, D, E into v1.3.0, v1.4.0, v1.5.0; v1.2.0 REFUSES eras C-E
+  (not read-only); hybrid item data; richer fixtures plus a 1.8 world first; agent runs the
+  data generator; stay on .NET Framework 4.8.1; keep the player-file choice.
+- ROADMAP.md and memory/update-plan.md updated (52ffa8d). GitHub issues #1 (fixtures),
+  #2 v1.2.0, #3 v1.3.0, #4 v1.4.0, #5 v1.5.0 filed.
+- tests/human/FIXTURE-COMMANDS.txt (8442c8b) lists console commands per version; a copy is
+  in Z:\vmaccess\INVedit. Untested in game; the 1.21.4 and 26.4.1 enchant forms are uncertain.
+- Next: user adds the fixture items and a 1.8 world (issue #1); then v1.2.0 starts with a
+  detailed plan, tests first, review before testing. Check Java for the data generator.
+- Loose ends: make-test-kit.ps1 says .NET 4.8 (should be 4.8.1); Logger culture; unsettled
+  licensing of shipped 1.7 PNGs; allow rule for release.ps1 still in settings.local.json.
