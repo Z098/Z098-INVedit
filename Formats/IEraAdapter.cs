@@ -119,6 +119,9 @@ namespace INVedit.Formats
         /// <summary>The head owner's name, from either stored form, or null.</summary>
         string ReadSkullOwner(NbtTag stack);
 
+        /// <summary>Whether the head owner is stored as a profile compound.</summary>
+        bool HasSkullProfile(NbtTag stack);
+
         /// <summary>Sets the head owner as a name; null or "" removes it.</summary>
         void WriteSkullOwner(NbtTag stack, string owner);
 

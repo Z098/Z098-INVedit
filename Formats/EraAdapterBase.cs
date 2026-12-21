@@ -318,11 +318,25 @@ namespace INVedit.Formats
         /// <inheritdoc/>
         public NbtTag WriteEnchantment(NbtTag stack, string id, short level)
         {
+            // Data of another shape than expected is left as it is.
+            NbtTag current;
+            if (stack.TryGet("tag", out current))
+            {
+                if (current.Type != NbtTagType.Compound) return null;
+                if (current.TryGet("ench", out current)
+                    && (current.Type != NbtTagType.List
+                        || (current.Count > 0 && current.ListType != NbtTagType.Compound)))
+                    return null;
+            }
             NbtTag list = Child(Extra(stack), "ench", NbtTagType.List);
             NbtTag found = null;
             if (list != null)
                 foreach (NbtTag entry in list)
-                    if (EnchantLogic.IdText(entry["id"]) == id) { found = entry; break; }
+                {
+                    NbtTag entryId;
+                    if (entry.Type == NbtTagType.Compound && entry.TryGet("id", out entryId)
+                        && EnchantLogic.IdText(entryId) == id) { found = entry; break; }
+                }
 
             if (level == 0)
             {
@@ -343,6 +357,9 @@ namespace INVedit.Formats
             NbtTag extra = Ensure(stack, "tag");
             if (!extra.Contains("ench"))
                 extra.Add("ench", NbtTag.CreateList(NbtTagType.Compound));
+            // 1.7 writes an empty "ench" as a list of Byte, which takes no compound.
+            else if (extra["ench"].Count == 0)
+                extra["ench"].ListType = NbtTagType.Compound;
             short numeric;
             object stored = short.TryParse(id, out numeric) ? (object)numeric : id;
             return extra["ench"].Add((object)NbtTag.CreateCompound("id", stored, "lvl", level));
@@ -397,9 +414,11 @@ namespace INVedit.Formats
         {
             NbtTag display = Display(stack);
             if (color == null) RemoveAndTidy(stack, "color", true);
-            else if (display != null && display.Contains("color"))
+            // A Byte or Short tag cannot hold a color; only then does the type change.
+            else if (Child(display, "color", NbtTagType.Int) != null
+                || Child(display, "color", NbtTagType.Long) != null)
                 Store(display, "color", color.Value);
-            else SetDisplay(stack, "color", color.Value);
+            else Ensure(Ensure(stack, "tag"), "display")["color"] = NbtTag.Create(color.Value);
         }
 
         /// <inheritdoc/>
@@ -410,6 +429,12 @@ namespace INVedit.Formats
             if (owner.Type == NbtTagType.Compound)
                 owner = Child(owner, "Name", NbtTagType.String);
             return owner == null || owner.Type != NbtTagType.String ? null : (string)owner;
+        }
+
+        /// <inheritdoc/>
+        public bool HasSkullProfile(NbtTag stack)
+        {
+            return Child(Extra(stack), "SkullOwner", NbtTagType.Compound) != null;
         }
 
         /// <inheritdoc/>

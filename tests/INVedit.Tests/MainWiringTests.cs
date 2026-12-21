@@ -74,6 +74,23 @@ namespace INVedit.Tests
             return effect;
         }
 
+        /// <summary>Stacks of one item that differ in other data swap, not merge.</summary>
+        [Fact]
+        public void Drag_OntoSameIdWithOtherData_Swaps()
+        {
+            TestData.Ensure();
+            using (var source = new ItemSlot(0) { Item = new Item("1", 3) })
+            using (var target = new ItemSlot(1) { Item = new Item("1", 5, 1) })
+            {
+                target.Item.CustomName = "Named";
+                Assert.Equal(DragDropEffects.Move, Drag(source, target));
+                Assert.Equal(3, target.Item.Count);
+                Assert.Null(target.Item.CustomName);
+                Assert.Equal(5, source.Item.Count);
+                Assert.Equal("Named", source.Item.CustomName);
+            }
+        }
+
         /// <summary>The listed diamond sword.</summary>
         static CatalogDrag Sword()
         {

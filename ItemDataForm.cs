@@ -2,10 +2,8 @@
 using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
-using System.Linq;
 using System.Windows.Forms;
 using INVedit.Formats;
-using Minecraft.NBT;
 
 namespace INVedit
 {
@@ -15,10 +13,21 @@ namespace INVedit
         /// <summary>The slot being edited, or null.</summary>
         ItemSlot slot;
 
+        /// <summary>Explains the read-only owner box.</summary>
+        readonly ToolTip ownerTip = new ToolTip();
+
+        /// <summary>Asks a yes or no question. Replaced by tests.</summary>
+        internal static Func<Form, string, bool> Confirm = (owner, text) => MessageBox.Show(
+            owner, text, "Head owner", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+            MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+
         /// <summary>Creates the window.</summary>
         public ItemDataForm()
         {
             InitializeComponent();
+            boxPlayer.Click += (sender, e) => UnlockOwner();
+            boxPlayer.KeyPress += (sender, e) => UnlockOwner();
+            Disposed += (sender, e) => ownerTip.Dispose();
             UiScaler.Attach(this);
         }
 
@@ -48,32 +57,27 @@ namespace INVedit
 
             boxName.Enabled = (item != null);
             boxLore.Enabled = (item != null);
-            boxColor.Enabled = (item != null && item.Era == FormatEra.A &&
-                                item.Kind == ItemKind.LeatherArmor);
+            boxColor.Enabled = (item != null && item.Kind == ItemKind.LeatherArmor);
             panelColor.Enabled = boxColor.Enabled;
-            boxPlayer.Enabled = (item != null && item.Era == FormatEra.A &&
-                                 item.Kind == ItemKind.PlayerHead);
+            boxPlayer.Enabled = (item != null && item.Kind == ItemKind.PlayerHead);
+            // A resolved skin profile is only replaced after a confirmation.
+            boxPlayer.ReadOnly = boxPlayer.Enabled && item.HasSkullProfile;
+            ownerTip.SetToolTip(boxPlayer, boxPlayer.ReadOnly
+                ? "This head has a saved skin profile. Click to replace it." : "");
 
-            if (item != null && item.tag.Contains("tag"))
+            if (item != null)
             {
-                var tag = item.tag["tag"];
-                if (tag.Contains("display"))
+                boxName.Text = item.CustomName ?? "";
+                boxLore.Lines = item.Lore;
+                int? stored = boxColor.Enabled ? item.Color : null;
+                if (stored != null)
                 {
-                    var display = tag["display"];
-                    if (display.Contains("Name"))
-                        boxName.Text = (string)display["Name"];
-                    if (display.Contains("Lore"))
-                        boxLore.Lines = display["Lore"].Select((t) => (string)t).ToArray();
-                    if (boxColor.Enabled && display.Contains("color"))
-                    {
-                        int c = (int)display["color"];
-                        Color color = Color.FromArgb(c >> 16, (c >> 8) & 0xFF, c & 0xFF);
-                        boxColor.Text = (color.ToArgb() & 0xFFFFFF).ToString("X6");
-                        panelColor.BackColor = color;
-                    }
+                    Color color = FromRgb(stored.Value);
+                    boxColor.Text = (color.ToArgb() & 0xFFFFFF).ToString("X6");
+                    panelColor.BackColor = color;
                 }
-                if (boxPlayer.Enabled && tag.Contains("SkullOwner"))
-                    boxPlayer.Text = (string)tag["SkullOwner"];
+                if (boxPlayer.Enabled)
+                    boxPlayer.Text = item.SkullOwner ?? "";
             }
 
             boxName.TextChanged += BoxNameTextChanged;
@@ -104,59 +108,27 @@ namespace INVedit
                             "Information", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
+        /// <summary>After a confirmation, lets a resolved skin profile be replaced by a
+        /// typed name. Nothing changes until the name is edited.</summary>
+        internal void UnlockOwner()
+        {
+            if (!boxPlayer.Enabled || !boxPlayer.ReadOnly) return;
+            if (Confirm(this, "Typing a new owner replaces the saved skin profile of this " +
+                    "head with just the name. Continue?"))
+                boxPlayer.ReadOnly = false;
+        }
+
         /// <summary>Stores or removes the custom name.</summary>
         void BoxNameTextChanged(object sender, EventArgs e)
         {
-            var tag = (slot.Item.tag.Contains("tag") ? slot.Item.tag["tag"] : null);
-            var display = ((tag != null && tag.Contains("display")) ? tag["display"] : null);
-            var name = boxName.Text;
-            if (name != "")
-            {
-                if (tag == null)
-                {
-                    tag = NbtTag.CreateCompound();
-                    slot.Item.tag.Add("tag", tag);
-                }
-                if (display == null)
-                {
-                    display = NbtTag.CreateCompound();
-                    tag.Add("display", display);
-                }
-                if (display.Contains("Name"))
-                    display["Name"].Value = name;
-                else display.Add("Name", name);
-            }
-            else display["Name"].Remove();
+            slot.Item.CustomName = boxName.Text;
             slot.CallChanged();
         }
 
         /// <summary>Stores or removes the lore.</summary>
         void BoxLoreTextChanged(object sender, EventArgs e)
         {
-            var tag = (slot.Item.tag.Contains("tag") ? slot.Item.tag["tag"] : null);
-            var display = ((tag != null && tag.Contains("display")) ? tag["display"] : null);
-            if (boxLore.Text != "")
-            {
-                if (tag == null)
-                {
-                    tag = NbtTag.CreateCompound();
-                    slot.Item.tag.Add("tag", tag);
-                }
-                if (display == null)
-                {
-                    display = NbtTag.CreateCompound();
-                    tag.Add("display", display);
-                }
-                var lore = (display.Contains("Lore") ? display["Lore"] : null);
-                if (lore == null)
-                {
-                    lore = NbtTag.CreateList(NbtTagType.String);
-                    display.Add("Lore", lore);
-                }
-                else lore.Clear();
-                lore.Add(boxLore.Lines);
-            }
-            else display["Lore"].Remove();
+            slot.Item.Lore = boxLore.Text == "" ? null : boxLore.Lines;
             slot.CallChanged();
         }
 
@@ -176,48 +148,22 @@ namespace INVedit
             if (color == panelColor.BackColor) return;
             panelColor.BackColor = color;
 
-            int c = color.ToArgb() & 0xFFFFFF;
-
-            var tag = (slot.Item.tag.Contains("tag") ? slot.Item.tag["tag"] : null);
-            var display = ((tag != null && tag.Contains("display")) ? tag["display"] : null);
-            if (color != Color.Transparent)
-            {
-                if (tag == null)
-                {
-                    tag = NbtTag.CreateCompound();
-                    slot.Item.tag.Add("tag", tag);
-                }
-                if (display == null)
-                {
-                    display = NbtTag.CreateCompound();
-                    tag.Add("display", display);
-                }
-                if (display.Contains("color"))
-                    display["color"].Value = c;
-                else display.Add("color", c);
-            }
-            else display["color"].Remove();
+            slot.Item.Color = color == Color.Transparent
+                ? (int?)null : color.ToArgb() & 0xFFFFFF;
             slot.CallChanged();
         }
 
         /// <summary>Stores or removes the head owner.</summary>
         void BoxPlayerTextChanged(object sender, EventArgs e)
         {
-            var tag = (slot.Item.tag.Contains("tag") ? slot.Item.tag["tag"] : null);
-            var player = boxPlayer.Text;
-            if (player != "")
-            {
-                if (tag == null)
-                {
-                    tag = NbtTag.CreateCompound();
-                    slot.Item.tag.Add("tag", tag);
-                }
-                if (tag.Contains("SkullOwner"))
-                    tag["SkullOwner"].Value = player;
-                else tag.Add("SkullOwner", player);
-            }
-            else tag["SkullOwner"].Remove();
+            slot.Item.SkullOwner = boxPlayer.Text;
             slot.CallChanged();
+        }
+
+        /// <summary>The opaque color of a 0xRRGGBB number; higher bits are ignored.</summary>
+        static Color FromRgb(int c)
+        {
+            return Color.FromArgb((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
         }
 
         /// <summary>Parses a RRGGBB color; empty text means no color.</summary>
@@ -229,7 +175,7 @@ namespace INVedit
             int c;
             if (!int.TryParse(str, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out c))
                 return false;
-            color = Color.FromArgb(c >> 16, (c >> 8) & 0xFF, c & 0xFF);
+            color = FromRgb(c);
             return true;
         }
     }

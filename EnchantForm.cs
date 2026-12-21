@@ -16,9 +16,8 @@ namespace INVedit
 
         /// <summary>The slot being edited, or null.</summary>
         ItemSlot slot;
-        /// <summary>The listed enchantments and their rows, by enchantment id.</summary>
-        Dictionary<string, Tuple<NbtTag, ListViewItem>> enchantments =
-            new Dictionary<string, Tuple<NbtTag, ListViewItem>>();
+        /// <summary>The listed enchantments' rows, by enchantment id.</summary>
+        Dictionary<string, ListViewItem> enchantments = new Dictionary<string, ListViewItem>();
 
         /// <summary>Creates the window.</summary>
         public EnchantForm()
@@ -47,8 +46,8 @@ namespace INVedit
             boxEnchantments.Items.Clear();
             editId.Text = "";
             boxName.Items.Clear();
-            editLevel.Enabled = false;
-            editLevel.Value = 0;
+            ResetLevel();
+            enchantments.Clear();
 
             if (slot == null || slot.Item == null ||
                 (!slot.Item.Enchantable && !slot.Item.Enchanted && !boxAllow.Checked))
@@ -61,36 +60,30 @@ namespace INVedit
                 editId.Enabled = boxAllow.Checked;
                 boxName.Enabled = (slot.Item.Enchantable || boxAllow.Checked);
 
-                var tag = slot.Item.tag;
-                foreach (var kvp in Data.enchantments)
-                {
-                    var enchantment = kvp.Value;
-                    if (boxAllow.Checked || enchantment.items.Contains(slot.Item.CatalogId))
+                var table = slot.Item.Adapter.Enchantments;
+                string catalogId = slot.Item.CatalogId;
+                foreach (var enchantment in table.Values)
+                    if (boxAllow.Checked || enchantment.items.Contains(catalogId))
                         boxName.Items.Add(enchantment);
-                }
 
-                enchantments.Clear();
-                if (tag.Contains("tag") && tag["tag"].Contains("ench"))
-                    foreach (var ench in tag["tag"]["ench"])
+                foreach (var entry in slot.Item.Enchantments)
+                {
+                    string id = entry.Key;
+                    if (enchantments.ContainsKey(id))
                     {
-                        string id = EnchantLogic.IdText(ench["id"]);
-                        if (enchantments.ContainsKey(id))
-                        {
-                            MessageBox.Show("Duplicate enchantment with ID '" + id + "' discarded.",
-                                                "Warning", MessageBoxButtons.OK,
-                                                MessageBoxIcon.Warning);
-                            continue;
-                        }
-                        string name;
-                        if (Data.enchantments.ContainsKey(id))
-                            name = Data.enchantments[id].name;
-                        else name = "Unknown enchantment " + id;
-                        var listItem = new ListViewItem(
-                            new string[] { name, ((short)ench["lvl"]).ToString() });
-                        listItem.Tag = id;
-                        boxEnchantments.Items.Add(listItem);
-                        enchantments.Add(id, Tuple.Create(ench, listItem));
+                        MessageBox.Show("Duplicate enchantment with ID '" + id + "' discarded.",
+                            "Warning", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        continue;
                     }
+                    Data.Enchantment known;
+                    string name = table.TryGetValue(id, out known)
+                        ? known.name : "Unknown enchantment " + id;
+                    var listItem = new ListViewItem(
+                        new string[] { name, entry.Value.ToString() });
+                    listItem.Tag = id;
+                    boxEnchantments.Items.Add(listItem);
+                    enchantments.Add(id, listItem);
+                }
             }
 
             boxEnchantments.ItemSelectionChanged += BoxEnchantmentsItemSelectionChanged;
@@ -109,18 +102,22 @@ namespace INVedit
             boxName.SelectedIndexChanged -= BoxNameSelectedIndexChanged;
             editLevel.ValueChanged -= EditLevelValueChanged;
 
-            Data.Enchantment enchantment = null;
-            if (Data.enchantments.ContainsKey(id))
-                enchantment = Data.enchantments[id];
-
-            NbtTag tag = null;
-            if (enchantments.ContainsKey(id))
-                tag = enchantments[id].Item1;
+            Data.Enchantment enchantment;
+            slot.Item.Adapter.Enchantments.TryGetValue(id, out enchantment);
+            int? level = EnchantLogic.LevelOf(slot.Item, id);
 
             boxEnchantments.SelectedItems.Clear();
             if (enchantments.ContainsKey(id))
-                enchantments[id].Item2.Selected = true;
-            editId.Value = decimal.Parse(id); editId.Text = id.ToString();
+                enchantments[id].Selected = true;
+            // A hand-made file can hold an id that the id box cannot show.
+            decimal number;
+            if (decimal.TryParse(id, out number) && number >= editId.Minimum
+                && number <= editId.Maximum)
+            {
+                editId.Value = number;
+                editId.Text = id;
+            }
+            else editId.Text = "";
             if (lastEnchantment != null)
                 boxName.Items.Remove(lastEnchantment);
             if (enchantment == null)
@@ -131,17 +128,11 @@ namespace INVedit
             }
             else if (!boxName.Items.Contains(enchantment))
                 boxName.SelectedIndex = boxName.Items.Add(enchantment);
-            else boxName.Text = enchantment.name;
+            else boxName.SelectedItem = enchantment;
 
-            editLevel.Enabled = boxAllow.Checked ||
-                (enchantment != null && enchantment.items.Contains(slot.Item.CatalogId) &&
-                 (tag == null ||
-                  (short)tag["lvl"] >= 0 && (short)tag["lvl"] <= enchantment.max));
-            bool allow = boxAllow.Checked || enchantment == null ||
-                (tag != null && ((short)tag["lvl"] < 0 || (short)tag["lvl"] > enchantment.max));
-            editLevel.Minimum = allow ? -32768 : 0;
-            editLevel.Maximum = allow ? (short)32767 : enchantment.max;
-            editLevel.Value = (tag != null) ? (short)tag["lvl"] : (short)0;
+            SetRange(EnchantLogic.Range(enchantment, Applies(enchantment), level,
+                boxAllow.Checked));
+            editLevel.Value = level ?? 0;
 
             boxEnchantments.ItemSelectionChanged += BoxEnchantmentsItemSelectionChanged;
             editId.ValueChanged += EditIdValueChanged;
@@ -160,14 +151,34 @@ namespace INVedit
             editId.Value = 0;
             editId.Text = "";
             boxName.SelectedItem = null;
-            editLevel.Enabled = false;
-            editLevel.Value = 0;
+            ResetLevel();
 
             boxEnchantments.ItemSelectionChanged += BoxEnchantmentsItemSelectionChanged;
             editId.ValueChanged += EditIdValueChanged;
             boxName.SelectedIndexChanged += BoxNameSelectedIndexChanged;
             editLevel.ValueChanged += EditLevelValueChanged;
         }
+        /// <summary>Whether an enchantment applies to the shown item.</summary>
+        bool Applies(Data.Enchantment enchantment)
+        {
+            return enchantment != null && enchantment.items.Contains(slot.Item.CatalogId);
+        }
+
+        /// <summary>Applies limits to the level box.</summary>
+        void SetRange(LevelRange range)
+        {
+            editLevel.Enabled = range.Enabled;
+            editLevel.Minimum = range.Minimum;
+            editLevel.Maximum = range.Maximum;
+        }
+
+        /// <summary>Empties and disables the level box.</summary>
+        void ResetLevel()
+        {
+            SetRange(new LevelRange(0, short.MaxValue, false));
+            editLevel.Value = 0;
+        }
+
         /// <summary>Sets the level of the selected enchantment; 0 removes it.</summary>
         void ChangeLevel(short level)
         {
@@ -176,11 +187,15 @@ namespace INVedit
             boxName.SelectedIndexChanged -= BoxNameSelectedIndexChanged;
             editLevel.ValueChanged -= EditLevelValueChanged;
 
+            // Removing: the box may be limited to a stored level that excludes 0.
+            if (level == 0 && (editLevel.Minimum > 0 || editLevel.Maximum < 0))
+                SetRange(new LevelRange(0, short.MaxValue, editLevel.Enabled));
             editLevel.Value = level;
             var enchantment = (Data.Enchantment)boxName.SelectedItem;
             bool existed = enchantments.ContainsKey(enchantment.id);
-            NbtTag tag = EnchantLogic.SetLevel(slot.Item, enchantment, level);
-            if (level != 0)
+            NbtTag stored = EnchantLogic.SetLevel(slot.Item, enchantment, level);
+            // Damaged enchantment data takes no new entry, so no row may be shown for one.
+            if (level != 0 && stored != null)
             {
                 if (!existed)
                 {
@@ -189,7 +204,7 @@ namespace INVedit
                     listItem.Tag = enchantment.id;
                     boxEnchantments.Items.Add(listItem);
                     listItem.Selected = true;
-                    enchantments.Add(enchantment.id, Tuple.Create(tag, listItem));
+                    enchantments.Add(enchantment.id, listItem);
                 }
                 else
                 {
@@ -198,7 +213,7 @@ namespace INVedit
                             item.SubItems[1].Text = editLevel.Value.ToString();
                 }
             }
-            else
+            else if (level == 0)
             {
                 foreach (ListViewItem item in boxEnchantments.Items)
                     if ((string)item.Tag == enchantment.id) { item.Remove(); break; }
@@ -235,6 +250,7 @@ namespace INVedit
         /// <summary>Applies a typed level.</summary>
         void EditLevelValueChanged(object sender, EventArgs e)
         {
+            if (slot == null || slot.Item == null || boxName.SelectedItem == null) return;
             ChangeLevel((short)editLevel.Value);
         }
 
@@ -243,23 +259,24 @@ namespace INVedit
         {
             if (slot == null || slot.Item == null) return;
 
+            var table = slot.Item.Adapter.Enchantments;
+            var selected = boxName.SelectedItem as Data.Enchantment;
             Data.Enchantment enchantment = null;
-            if (Data.enchantments.ContainsKey(editId.Value + ""))
-                enchantment = Data.enchantments[editId.Value + ""];
+            if (selected != null) table.TryGetValue(selected.id, out enchantment);
 
             editId.Enabled = boxAllow.Checked;
 
-            if (enchantment == null && editLevel.Value == 0)
+            // Without a selection there is nothing to clear; the list still has to be refilled.
+            if (selected != null && enchantment == null && editLevel.Value == 0)
             {
                 DeselectEnchantment();
                 return;
             }
 
             boxName.Enabled = (slot.Item.Enchantable || boxAllow.Checked);
-            foreach (var kvp in Data.enchantments)
+            foreach (var ench in table.Values)
             {
-                var ench = kvp.Value;
-                if (boxAllow.Checked || ench.items.Contains(slot.Item.CatalogId))
+                if (boxAllow.Checked || Applies(ench))
                 {
                     if (!boxName.Items.Contains(ench)) boxName.Items.Add(ench);
                 }
@@ -267,15 +284,11 @@ namespace INVedit
                          boxName.SelectedItem != ench) boxName.Items.Remove(ench);
             }
 
-            if (boxName.SelectedItem == null) return;
+            if (selected == null) return;
 
-            editLevel.Enabled = boxAllow.Checked ||
-                (enchantment != null && enchantment.items.Contains(slot.Item.CatalogId) &&
-                  editLevel.Value >= 0 && editLevel.Value <= enchantment.max);
-            bool allow = boxAllow.Checked || enchantment == null || editLevel.Value < 0 ||
-                editLevel.Value > enchantment.max;
-            editLevel.Minimum = allow ? -32768 : 0;
-            editLevel.Maximum = allow ? (short)32767 : enchantment.max;
+            int level = EnchantLogic.LevelOf(slot.Item, selected.id) ?? (int)editLevel.Value;
+            SetRange(EnchantLogic.Range(enchantment, Applies(enchantment), level,
+                boxAllow.Checked));
         }
 
         /// <summary>Removes the selected enchantment on the Delete key.</summary>

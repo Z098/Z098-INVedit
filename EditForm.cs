@@ -2,7 +2,6 @@
 using System.Drawing;
 using System.Windows.Forms;
 using INVedit.Formats;
-using Minecraft.NBT;
 
 namespace INVedit
 {
@@ -13,6 +12,10 @@ namespace INVedit
         ItemSlot slot;
         /// <summary>Index of the shown page.</summary>
         int page;
+
+        /// <summary>Tells the user why something was not done. Replaced by tests.</summary>
+        internal static Action<Form, string> ShowMessage = (owner, text) => MessageBox.Show(
+            owner, text, "Book", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
         /// <summary>Creates the window.</summary>
         public EditForm()
@@ -42,34 +45,15 @@ namespace INVedit
             this.slot = slot;
             Item item = ((slot != null) ? slot.Item : null);
 
-            if (item != null && item.Era == FormatEra.A &&
-                (item.Kind == ItemKind.WritableBook || item.Kind == ItemKind.WrittenBook))
+            if (BookLogic.IsBook(item))
             {
-                string title = "";
-                string author = "";
-                int pages = 0;
-                string pageText = "";
-
-                if (!item.tag.Contains("tag")) item.tag["tag"] = NbtTag.CreateCompound();
-                NbtTag tag = item.tag["tag"];
-                if (item.Kind == ItemKind.WrittenBook)
-                {
-                    if (!tag.Contains("title")) tag.Add("title", "");
-                    if (!tag.Contains("author")) tag.Add("author", "");
-                }
-                // An unsigned book has no title/author in the file; the boxes keep what the user
-                // typed.
-                title = tag.Contains("title")
-                    ? (string)tag["title"] : (keepText ? boxTitle.Text : "");
-                author = tag.Contains("author")
-                    ? (string)tag["author"] : (keepText ? boxAuthor.Text : "");
-                if (!tag.Contains("pages"))
-                    tag["pages"] = NbtTag.CreateList(NbtTagType.String);
-                if (tag["pages"].Count == 0)
-                    tag["pages"].Add("");
+                // Selecting a book only reads it. An unsigned book has no title or author in
+                // the file; the boxes keep what the user typed.
+                string title = BookLogic.ReadText(item, "title")
+                    ?? (keepText ? boxTitle.Text : "");
+                string author = BookLogic.ReadText(item, "author")
+                    ?? (keepText ? boxAuthor.Text : "");
                 page = 0;
-                pages = tag["pages"].Count;
-                pageText = ((string)tag["pages"][page]).Replace("\n", "\r\n");
 
                 boxTitle.Text = title;
                 boxTitle.Enabled = (item.Kind == ItemKind.WrittenBook);
@@ -77,9 +61,9 @@ namespace INVedit
                 boxAuthor.Enabled = (item.Kind == ItemKind.WrittenBook);
                 boxSigned.Checked = (item.Kind == ItemKind.WrittenBook);
                 boxSigned.Enabled = true;
-                boxText.Text = pageText;
                 boxText.Enabled = true;
-                labelPage.Text = "Page " + (page + 1) + " of " + pages;
+                ShowPage();
+                btnPrevious.Enabled = false;
                 btnNext.Enabled = true;
             }
             else
@@ -91,6 +75,7 @@ namespace INVedit
                 boxSigned.Checked = false;
                 boxSigned.Enabled = false;
                 boxText.Text = "";
+                boxText.ReadOnly = false;
                 boxText.Enabled = false;
                 labelPage.Text = "Page 0 of 0";
                 btnPrevious.Enabled = false;
@@ -112,11 +97,24 @@ namespace INVedit
                             "Information", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
+        /// <summary>Shows the current page. A page with formatting that plain text would
+        /// lose is shown as stored and cannot be edited.</summary>
+        void ShowPage()
+        {
+            string text;
+            bool editable = BookLogic.TryReadPage(slot.Item, page, out text);
+            boxText.Text = text.Replace("\r\n", "\n").Replace("\n", "\r\n");
+            boxText.ReadOnly = !editable;
+            int pageCount = Math.Max(page + 1, BookLogic.PageCount(slot.Item));
+            labelPage.Text = "Page " + (page + 1) + " of " + pageCount
+                + (editable ? "" : " (formatted, read only)");
+        }
+
         /// <summary>Stores the title of a signed book.</summary>
         void BoxTitleTextChanged(object sender, EventArgs e)
         {
             if (slot.Item.Kind != ItemKind.WrittenBook) return;
-            slot.Item.tag["tag"]["title"].Value = boxTitle.Text;
+            BookLogic.WriteText(slot.Item, "title", boxTitle.Text);
             slot.CallChanged();
         }
 
@@ -124,75 +122,57 @@ namespace INVedit
         void BoxAuthorTextChanged(object sender, EventArgs e)
         {
             if (slot.Item.Kind != ItemKind.WrittenBook) return;
-            slot.Item.tag["tag"]["author"].Value = boxAuthor.Text;
+            BookLogic.WriteText(slot.Item, "author", boxAuthor.Text);
             slot.CallChanged();
         }
 
         /// <summary>Signs or unsigns the book.</summary>
         void BoxSignedCheckedChanged(object sender, EventArgs e)
         {
-            BookLogic.SetSigned(slot.Item, boxSigned.Checked, boxTitle.Text, boxAuthor.Text);
+            if (!BookLogic.SetSigned(
+                    slot.Item, boxSigned.Checked, boxTitle.Text, boxAuthor.Text))
+            {
+                boxSigned.CheckedChanged -= BoxSignedCheckedChanged;
+                boxSigned.Checked = !boxSigned.Checked;
+                boxSigned.CheckedChanged += BoxSignedCheckedChanged;
+                ShowMessage(this, "This book has formatted pages or damaged data, so it " +
+                    "cannot be changed this way. Nothing was changed.");
+                return;
+            }
             boxTitle.Enabled = boxSigned.Checked;
             boxAuthor.Enabled = boxSigned.Checked;
+            boxText.TextChanged -= BoxTextTextChanged;
+            ShowPage();
+            boxText.TextChanged += BoxTextTextChanged;
             slot.CallChanged();
         }
 
         /// <summary>Stores the text of the shown page.</summary>
         void BoxTextTextChanged(object sender, EventArgs e)
         {
-            string text = boxText.Text.Replace("\r\n", "\n");
-            NbtTag pages = slot.Item.tag["tag"]["pages"];
-            if (text == "")
-            {
-                pages[page].Value = text;
-                if (page == pages.Count - 1)
-                    for (int p = page; p > 1; p--)
-                    {
-                        if ((string)pages[p].Value == "")
-                            pages[p].Remove();
-                        else break;
-                    }
-            }
-            else
-            {
-                while (pages.Count < page + 1)
-                    pages.Add("");
-                pages[page].Value = text;
-            }
-            slot.CallChanged();
+            if (BookLogic.WritePage(slot.Item, page, boxText.Text.Replace("\r\n", "\n")))
+                slot.CallChanged();
         }
 
         /// <summary>Shows the previous page.</summary>
         void BtnPreviousClick(object sender, EventArgs e)
         {
-            page--;
-            if (page <= 0)
-                btnPrevious.Enabled = false;
-
-            NbtTag pages = slot.Item.tag["tag"]["pages"];
-            int pageCount = Math.Max(page + 1, pages.Count);
-            labelPage.Text = "Page " + (page + 1) + " of " + pageCount;
-
-            boxText.TextChanged -= BoxTextTextChanged;
-            boxText.Text = ((page < pages.Count)
-                ? ((string)pages[page].Value).Replace("\n", "\r\n") : "");
-            boxText.TextChanged += BoxTextTextChanged;
+            Turn(-1);
         }
 
         /// <summary>Shows the next page.</summary>
         void BtnNextClick(object sender, EventArgs e)
         {
-            page++;
-            if (page > 0)
-                btnPrevious.Enabled = true;
+            Turn(1);
+        }
 
-            NbtTag pages = slot.Item.tag["tag"]["pages"];
-            int pageCount = Math.Max(page + 1, pages.Count);
-            labelPage.Text = "Page " + (page + 1) + " of " + pageCount;
-
+        /// <summary>Moves to another page without changing the book.</summary>
+        void Turn(int step)
+        {
+            page = Math.Max(page + step, 0);
+            btnPrevious.Enabled = page > 0;
             boxText.TextChanged -= BoxTextTextChanged;
-            boxText.Text = ((page < pages.Count)
-                ? ((string)pages[page].Value).Replace("\n", "\r\n") : "");
+            ShowPage();
             boxText.TextChanged += BoxTextTextChanged;
         }
     }

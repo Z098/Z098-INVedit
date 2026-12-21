@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Forms;
 using INVedit.Formats;
+using Minecraft.NBT;
 
 namespace INVedit
 {
@@ -63,6 +64,32 @@ namespace INVedit
         {
             return a.Era == b.Era && a.DataVersion == b.DataVersion
                 && a.IsVersionKnown == b.IsVersionKnown;
+        }
+
+        /// <summary>Whether two stacks are the same item (id, damage and all other data), so
+        /// that they may be merged.</summary>
+        public static bool SameItem(Item a, Item b)
+        {
+            return a.ID == b.ID && a.Damage == b.Damage
+                && NbtCompare.AreEqual(ExtraData(a), ExtraData(b));
+        }
+
+        /// <summary>Whether an Alt drag may add a part of the dragged stack to a slot's stack:
+        /// only onto the same item (see <see cref="SameItem"/>) that has room.
+        /// </summary>
+        public static bool CanSplitOnto(Item target, Item dragged)
+        {
+            return target.Count < target.Stack && SameItem(target, dragged);
+        }
+
+        /// <summary>The stack without the values that may differ between parts of one stack
+        /// (Damage is compared apart, as a missing tag reads as 0).</summary>
+        static NbtTag ExtraData(Item item)
+        {
+            NbtTag copy = item.tag.Clone(), value;
+            foreach (string key in new[] { "id", "Count", "Slot", "Damage" })
+                if (copy.TryGet(key, out value)) value.Remove();
+            return copy;
         }
 
         /// <summary>

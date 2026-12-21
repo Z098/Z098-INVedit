@@ -87,6 +87,13 @@ namespace INVedit
             set { Adapter.WriteSkullOwner(tag, value); }
         }
 
+        /// <summary>True when the head holds a resolved player profile (a compound) rather
+        /// than a plain name.</summary>
+        public bool HasSkullProfile
+        {
+            get { return Adapter.HasSkullProfile(tag); }
+        }
+
         /// <summary>Enchantments as (id, level).</summary>
         public IList<KeyValuePair<string, int>> Enchantments
         {
@@ -146,7 +153,7 @@ namespace INVedit
         /// <summary>True when some enchantment applies to the item.</summary>
         public bool Enchantable
         {
-            get { return Data.enchantable.Contains(CatalogId); }
+            get { return EnchantLogic.Applicable(this).Count > 0; }
         }
 
         /// <summary>True when the stack has an enchantment list.</summary>

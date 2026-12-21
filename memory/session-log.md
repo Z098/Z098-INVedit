@@ -431,3 +431,12 @@
   Alt split merges stacks with another Damage (pre-existing, for S8/S9). Full suite passed
   (603 tests).
 - Next: S8 (editors). Dev builds still not for real 1.8+ worlds.
+
+## 2026-12-21 - v1.2.0 step S8 done (editors)
+
+- Enchantment, book and item data editors work on 1.7 and 1.8-1.12 items; selecting an item
+  only reads it, and stored tag types are kept. Merge and split compare all item data.
+- Review blocked first, fixes approved (reviews/2026-12-21-v1.2.0-s8-70a86a5.md). Open: a
+  refused signing of damaged data shows the "formatted pages" message. Full suite passed
+  (623 tests).
+- Next: S9 (UI). Dev builds still not for real 1.8+ worlds.

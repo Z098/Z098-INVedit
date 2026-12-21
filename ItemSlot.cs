@@ -221,11 +221,10 @@ namespace INVedit
                 e.Effect = DragDropEffects.Copy;
             else if ((Control.ModifierKeys & Keys.Alt) == Keys.Alt && item.Count > 1)
             {
-                if (Item == null || Item.ID == item.ID && Item.Count <= item.Stack)
+                if (Item == null || DragLogic.CanSplitOnto(Item, item))
                     e.Effect = DragDropEffects.Link;
             }
-            else if (Item == null || Item.ID != item.ID || Item.Damage != item.Damage
-                     || Item.Count < Item.Stack)
+            else if (Item == null || !DragLogic.SameItem(Item, item) || Item.Count < Item.Stack)
                 e.Effect = DragDropEffects.Move;
         }
 
@@ -268,13 +267,13 @@ namespace INVedit
                 else
                 {
                     byte count = Item.Count;
-                    Item.Count = Math.Min((byte)(count + item.Count / 2), (byte)64);
+                    Item.Count = (byte)Math.Min(count + item.Count / 2, (int)Item.Stack);
                     moved = (byte)(Item.Count - count);
                 }
                 if (dragged != null) dragged.Count -= moved;
             }
-            else if (e.Effect == DragDropEffects.Move && Item != null && item.ID == Item.ID &&
-                     Item.Damage == item.Damage)
+            else if (e.Effect == DragDropEffects.Move && Item != null
+                     && DragLogic.SameItem(Item, item))
             {
                 byte count = (byte)Math.Min((int)Item.Count + item.Count, item.Stack);
                 byte over = (byte)Math.Max((int)Item.Count + item.Count - item.Stack, 0);
