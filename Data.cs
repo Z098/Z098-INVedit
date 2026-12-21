@@ -9,27 +9,46 @@ using System.Resources;
 
 namespace INVedit
 {
+    /// <summary>Item, group and enchantment tables read from the files beside the exe.</summary>
     internal static class Data
     {
+        /// <summary>Image files already loaded, by the path used in items.txt.</summary>
         static readonly Dictionary<string, Image> images = new Dictionary<string, Image>();
-        public static readonly ImageList list = new ImageList() { ColorDepth = ColorDepth.Depth32Bit };
+        /// <summary>All item icons; index 0 is the unknown-item icon.</summary>
+        public static readonly ImageList list =
+            new ImageList() { ColorDepth = ColorDepth.Depth32Bit };
+        /// <summary>Items by numeric id (as text), then by damage value.</summary>
         public static readonly Items items = new Items();
+        /// <summary>Item list groups by name.</summary>
         public static readonly Dictionary<string, Group> groups = new Dictionary<string, Group>();
+        /// <summary>Item ids that at least one enchantment applies to.</summary>
         public static readonly List<string> enchantable = new List<string>();
-        public static readonly Dictionary<string, Enchantment> enchantments = new Dictionary<string, Enchantment>();
+        /// <summary>Enchantments of items.txt, by enchantment id.</summary>
+        public static readonly Dictionary<string, Enchantment> enchantments =
+            new Dictionary<string, Enchantment>();
 
+        /// <summary>Icon shown for an item that is not in the tables.</summary>
         public static Image unknown;
+        /// <summary>The ":version" option of items.txt.</summary>
         public static int version = int.MinValue;
+        /// <summary>The ":mc-version" text of items.txt, shown in the main window.</summary>
         public static string mcVersion = "";
 
-        /// <summary>When true (headless self test), parse errors are thrown instead of shown in a dialog.</summary>
+        /// <summary>
+        /// When true (headless self test), parse errors are thrown instead of shown in a dialog.
+        /// </summary>
         public static bool Headless;
 
+        /// <summary>Loads items.txt, replacing earlier data.</summary>
+        /// <param name="path">Path of items.txt; image paths are relative to the current
+        /// directory.</param>
         public static void Init(string path)
         {
             // Re-initialisation (self test, tests) starts from empty tables.
-            items.Clear(); groups.Clear(); enchantable.Clear(); enchantments.Clear(); images.Clear(); list.Images.Clear();
-            ResourceManager resources = new ResourceManager("INVedit.Resources", typeof(Data).Assembly);
+            items.Clear(); groups.Clear(); enchantable.Clear(); enchantments.Clear();
+            images.Clear(); list.Images.Clear();
+            ResourceManager resources =
+                new ResourceManager("INVedit.Resources", typeof(Data).Assembly);
             unknown = (Image)resources.GetObject("unknown");
             list.Images.Add(unknown);
 
@@ -43,12 +62,17 @@ namespace INVedit
                     string[] split;
                     if (line[0] == ':')
                     {
-                        split = line.Split(new char[] { ' ' }, 2, StringSplitOptions.RemoveEmptyEntries);
+                        split = line.Split(
+                            new char[] { ' ' }, 2, StringSplitOptions.RemoveEmptyEntries);
                         switch (split[0].ToLower())
                         {
                             case ":version":
                                 try { version = int.Parse(split[1]); }
-                                catch (Exception e) { throw new DataException("Failed to parse option " + split[0] + ".", e); }
+                                catch (Exception e)
+                                {
+                                    throw new DataException(
+                                        "Failed to parse option " + split[0] + ".", e);
+                                }
                                 break;
                             case ":mc-version":
                                 mcVersion = split[1];
@@ -68,10 +92,16 @@ namespace INVedit
                         string name = split[1].Replace('_', ' ');
                         short icon;
                         try { icon = short.Parse(split[2]); }
-                        catch (Exception e) { throw new DataException("Failed to parse column 'ICON'.", e); }
-                        if (!items.ContainsKey(icon + "")) throw new DataException("Invalid item id '" + icon + "' in column 'ICON'.");
+                        catch (Exception e)
+                        {
+                            throw new DataException("Failed to parse column 'ICON'.", e);
+                        }
+                        if (!items.ContainsKey(icon + ""))
+                            throw new DataException(
+                                "Invalid item id '" + icon + "' in column 'ICON'.");
                         int imageIndex = items["" + icon][0 + ""].imageIndex;
-                        string[] l = split[3].Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+                        string[] l = split[3].Split(
+                            new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
                         Group group = new Group(name, imageIndex);
                         foreach (string nn in l)
                         {
@@ -83,15 +113,23 @@ namespace INVedit
                                 string[] sp = n.Split('~');
                                 n = sp[0];
                                 try { d = short.Parse(sp[1]); }
-                                catch (Exception e) { throw new DataException("Failed to parse column 'ITEMS'.", e); }
+                                catch (Exception e)
+                                {
+                                    throw new DataException("Failed to parse column 'ITEMS'.", e);
+                                }
                             }
                             try { s = n; }
-                            catch (Exception e) { throw new DataException("Failed to parse column 'ITEMS'.", e); }
+                            catch (Exception e)
+                            {
+                                throw new DataException("Failed to parse column 'ITEMS'.", e);
+                            }
                             if (!items.ContainsKey(s))
-                                throw new DataException("Invalid item id '" + s + "' in column 'ITEMS'.");
+                                throw new DataException(
+                                    "Invalid item id '" + s + "' in column 'ITEMS'.");
                             if (d == -1) foreach (Item item in items[s].Values) group.Add(item);
                             else if (items[s].ContainsKey(d + "")) group.Add(items[s][d + ""]);
-                            else throw new DataException("Invalid item damage '" + d + "' in column 'ITEMS'.");
+                            else throw new DataException(
+                                "Invalid item damage '" + d + "' in column 'ITEMS'.");
                         }
                         groups.Add(name, group);
                     }
@@ -99,21 +137,32 @@ namespace INVedit
                     {
                         string id;
                         try { id = split[1]; }
-                        catch (Exception e) { throw new DataException("Failed to parse column 'EID'.", e); }
+                        catch (Exception e)
+                        {
+                            throw new DataException("Failed to parse column 'EID'.", e);
+                        }
                         string name = split[2].Replace('_', ' ');
                         short max;
                         try { max = short.Parse(split[3]); }
-                        catch (Exception e) { throw new DataException("Failed to parse column 'MAX'.", e); }
-                        string[] l = split[4].Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+                        catch (Exception e)
+                        {
+                            throw new DataException("Failed to parse column 'MAX'.", e);
+                        }
+                        string[] l = split[4].Split(
+                            new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
                         List<string> itemList = new List<string>();
                         foreach (string nn in l)
                         {
                             string n = nn;
                             string s;
                             try { s = n; }
-                            catch (Exception e) { throw new DataException("Failed to parse column 'ITEMS'.", e); }
+                            catch (Exception e)
+                            {
+                                throw new DataException("Failed to parse column 'ITEMS'.", e);
+                            }
                             if (!items.ContainsKey(s))
-                                throw new DataException("Invalid item id '" + s + "' in column 'ITEMS'.");
+                                throw new DataException(
+                                    "Invalid item id '" + s + "' in column 'ITEMS'.");
                             enchantable.Add(s);
                             itemList.Add(s);
                         }
@@ -124,20 +173,32 @@ namespace INVedit
                         string name = split[1].Replace('_', ' ');
                         string id;
                         try { id = split[0]; }
-                        catch (Exception e) { throw new DataException("Failed to parse column 'ID'.", e); }
+                        catch (Exception e)
+                        {
+                            throw new DataException("Failed to parse column 'ID'.", e);
+                        }
                         Image image;
                         try { image = LoadImage(split[2]); }
-                        catch (Exception e) { throw new DataException("Failed to load image '" + split[2] + "' (" + e.Message + ").", e); }
+                        catch (Exception e)
+                        {
+                            throw new DataException("Failed to load image '" + split[2] +
+                                                    "' (" + e.Message + ").", e);
+                        }
                         string[] cords = split[3].Split(',');
-                        if (cords.Length != 2) throw new DataException("Failed to parse column 'CORDS'.");
+                        if (cords.Length != 2)
+                            throw new DataException("Failed to parse column 'CORDS'.");
                         int x, y;
                         try
                         {
                             x = int.Parse(cords[0]);
                             y = int.Parse(cords[1]);
                         }
-                        catch (Exception e) { throw new DataException("Failed to parse column 'CORDS'.", e); }
-                        if (x < 0 || y < 0 || x * 16 + 16 > image.Width || y * 16 + 16 > image.Height)
+                        catch (Exception e)
+                        {
+                            throw new DataException("Failed to parse column 'CORDS'.", e);
+                        }
+                        if (x < 0 || y < 0 ||
+                            x * 16 + 16 > image.Width || y * 16 + 16 > image.Height)
                             throw new DataException("Invalid image cords " + x + "," + y + ".");
                         byte stack = 64;
                         byte preferred = 0;
@@ -162,43 +223,56 @@ namespace INVedit
                             }
                             short val;
                             try { val = short.Parse(str); }
-                            catch (Exception e) { throw new DataException("Failed to parse column 'DAMAGE'.", e); }
+                            catch (Exception e)
+                            {
+                                throw new DataException("Failed to parse column 'DAMAGE'.", e);
+                            }
                             switch (chr)
                             {
                                 case '+':
-                                    if (brackets || val <= 0) throw new DataException("Failed to parse column 'DAMAGE'.");
+                                    if (brackets || val <= 0)
+                                        throw new DataException("Failed to parse column 'DAMAGE'.");
                                     stack = 1;
                                     maxDamage = val;
                                     break;
                                 case 'x':
-                                    if (val <= 0) throw new DataException("Failed to parse column 'DAMAGE'.");
-                                    if (val > 255) throw new DataException("Failed to parse column 'DAMAGE'.");
+                                    if (val <= 0)
+                                        throw new DataException("Failed to parse column 'DAMAGE'.");
+                                    if (val > 255)
+                                        throw new DataException("Failed to parse column 'DAMAGE'.");
                                     if (brackets) preferred = (byte)val;
                                     else stack = (byte)val;
                                     break;
                                 default:
-                                    if (brackets) throw new DataException("Failed to parse column 'DAMAGE'.");
+                                    if (brackets)
+                                        throw new DataException("Failed to parse column 'DAMAGE'.");
                                     damage = val;
                                     break;
                             }
                         }
                         if (preferred == 0)
                             preferred = stack;
-                        items.Add(new Item(id, name, stack, preferred, damage, maxDamage, image, x, y));
+                        items.Add(new Item(
+                            id, name, stack, preferred, damage, maxDamage, image, x, y));
                     }
                 }
                 catch (Exception e)
                 {
                     Logger.Error("items.txt error at line " + i, e);
                     if (Headless)
-                        throw new DataException("items.txt error at line " + i + ": " + e.Message);
-                    if (MessageBox.Show("Error at line " + i + ": " + e.Message + "\n\nDetails were saved to the log file:\n" + Logger.CurrentLogPath, "Warning",
-                                        MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) == DialogResult.Cancel)
+                        throw new DataException(
+                            "items.txt error at line " + i + ": " + e.Message);
+                    if (MessageBox.Show(
+                        "Error at line " + i + ": " + e.Message +
+                        "\n\nDetails were saved to the log file:\n" + Logger.CurrentLogPath,
+                        "Warning", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning)
+                        == DialogResult.Cancel)
                         return;
                 }
             }
         }
 
+        /// <summary>Loads an image file once and returns the cached copy afterwards.</summary>
         static Image LoadImage(string path)
         {
             if (images.ContainsKey(path)) return images[path];
@@ -210,8 +284,10 @@ namespace INVedit
             }
         }
 
+        /// <summary>Items by id, then by damage value.</summary>
         internal class Items : Dictionary<String, Dictionary<String, Item>>
         {
+            /// <summary>Adds an item under its id and damage value.</summary>
             public void Add(Item item)
             {
                 Dictionary<string, Item> list;
@@ -221,17 +297,27 @@ namespace INVedit
             }
         }
 
+        /// <summary>One line of the item table.</summary>
         internal class Item
         {
+            /// <summary>Numeric item id as text.</summary>
             public readonly string id;
+            /// <summary>Display name.</summary>
             public readonly string name;
+            /// <summary>Largest stack size.</summary>
             public readonly byte stack;
+            /// <summary>Count given to a newly placed stack.</summary>
             public readonly byte preferred;
+            /// <summary>Damage value that selects this variant.</summary>
             public readonly short damage;
+            /// <summary>Durability; 0 for items without it.</summary>
             public readonly short maxDamage;
+            /// <summary>Index of the icon in <see cref="Data.list"/>.</summary>
             public readonly int imageIndex;
 
-            internal Item(string id, string name, byte stack, byte preferred, short damage, short maxDamage, Image image, int x, int y)
+            /// <summary>Creates the entry and cuts its icon at (x, y) from the image.</summary>
+            internal Item(string id, string name, byte stack, byte preferred, short damage,
+                          short maxDamage, Image image, int x, int y)
             {
                 this.id = id;
                 this.name = name;
@@ -242,37 +328,50 @@ namespace INVedit
 
                 Bitmap b = new Bitmap(16, 16);
                 using (Graphics g = Graphics.FromImage(b))
-                    g.DrawImage(image, new Rectangle(0, 0, 16, 16), new Rectangle(x * 16, y * 16, 16, 16), GraphicsUnit.Pixel);
+                    g.DrawImage(image, new Rectangle(0, 0, 16, 16),
+                                new Rectangle(x * 16, y * 16, 16, 16), GraphicsUnit.Pixel);
 
                 imageIndex = Data.list.Images.Count;
                 Data.list.Images.Add(b);
             }
         }
 
+        /// <summary>A named set of items in the item list.</summary>
         internal class Group
         {
+            /// <summary>Group name.</summary>
             public readonly string name;
+            /// <summary>Icon of the group button.</summary>
             public readonly int imageIndex;
+            /// <summary>Items in the group.</summary>
             public readonly List<Item> items = new List<Item>();
 
+            /// <summary>Creates an empty group.</summary>
             internal Group(string name, int imageIndex)
             {
                 this.name = name;
                 this.imageIndex = imageIndex;
             }
+            /// <summary>Adds an item to the group.</summary>
             internal void Add(Item item)
             {
                 items.Add(item);
             }
         }
 
+        /// <summary>One enchantment and the items it applies to.</summary>
         internal class Enchantment
         {
+            /// <summary>Numeric enchantment id as text.</summary>
             public readonly string id;
+            /// <summary>Display name.</summary>
             public readonly string name;
+            /// <summary>Highest normal level.</summary>
             public readonly short max;
+            /// <summary>Numeric ids of the items it applies to.</summary>
             public readonly List<string> items;
 
+            /// <summary>Creates an enchantment.</summary>
             internal Enchantment(string id, string name, short max, List<string> items)
             {
                 this.id = id;
@@ -280,14 +379,20 @@ namespace INVedit
                 this.max = max;
                 this.items = items;
             }
+            /// <summary>The display name, as shown in the enchantment list.</summary>
             public override string ToString() { return name; }
         }
     }
 
+    /// <summary>A data file (items.txt) is invalid.</summary>
     public class DataException : Exception
     {
+        /// <summary>Creates the exception without a message.</summary>
         public DataException() : base() { }
+        /// <summary>Creates the exception with a message.</summary>
         public DataException(string message) : base(message) { }
-        public DataException(string message, Exception innerException) : base(message, innerException) { }
+        /// <summary>Creates the exception with a message and its cause.</summary>
+        public DataException(string message, Exception innerException)
+            : base(message, innerException) { }
     }
 }
