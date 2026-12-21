@@ -187,6 +187,7 @@ namespace INVedit
             catch (Exception ex) { Diagnostics.ShowError("Could not complete the operation.", ex); }
         }
 
+        /// <summary>Writes a tab to a file, backing up an existing .dat first.</summary>
         void Save(Page page, string file, bool confirmed = false)
         {
             try
@@ -224,7 +225,7 @@ namespace INVedit
                 if (tag.Type == NbtTagType.Compound && tag.Contains("Data")) { tag = tag["Data"]; }
                 if (tag.Type == NbtTagType.Compound && tag.Contains("Player")) { tag = tag["Player"]; }
                 if (tag.Type != NbtTagType.Compound || !tag.Contains("Inventory")) { throw new Exception("Can't find Inventory tag."); }
-                Inventory.Save(tag, page.slots);
+                int converted = Inventory.Save(tag, page.slots);
                 if (info.Exists && info.Extension.ToLower() == ".dat")
                 {
                     // A new timestamped backup must exist before the world is overwritten.
@@ -245,6 +246,15 @@ namespace INVedit
                 Text = "INVedit - " + page.Text;
                 page.changed = false;
                 btnReload.Enabled = true;
+                if (converted > 0)
+                {
+                    // The file is written, so the tab's items can now be changed to match it.
+                    Inventory.FixStringIds(page.slots);
+                    string notice = SaveLogic.ConvertedIdsText(converted);
+                    Logger.Info(notice);
+                    MessageBox.Show(this, notice, "Item ids converted",
+                                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
             }
             catch (Exception ex) { Diagnostics.ShowError("Could not complete the operation.", ex); }
         }

@@ -1,9 +1,11 @@
 ﻿using System;
 using System.Drawing;
+using System.Globalization;
 using Minecraft.NBT;
 
 namespace INVedit
 {
+    /// <summary>One inventory item: a wrapper around its NBT compound.</summary>
     public class Item
     {
         Data.Item item
@@ -20,7 +22,9 @@ namespace INVedit
             }
         }
 
+        /// <summary>The item's NBT compound.</summary>
         public NbtTag tag;
+        /// <summary>The item id as text, whatever NBT type the file stores it in.</summary>
         public String ID
         {
             get { return (String)tag["id"]; }
@@ -115,14 +119,43 @@ namespace INVedit
             }
         }
 
+        /// <summary>Wraps a copy of an existing item compound, keeping its tag types.</summary>
         public Item(NbtTag tag) { this.tag = tag.Clone(); }
+
+        /// <summary>
+        /// Creates a new item. A numeric id is stored as TAG_Short, any other as TAG_String.
+        /// </summary>
         public Item(string id, byte count = 1, byte slot = 0, short damage = 0)
         {
+            // Minecraft 1.7 reads the id as a short; a TAG_String "276" is lost in game.
+            short numeric;
+            object stored = id;
+            if (short.TryParse(id, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture,
+                    out numeric))
+                stored = numeric;
             tag = NbtTag.CreateCompound(
-                "id", id,
+                "id", stored,
                 "Count", count,
                 "Slot", slot,
                 "Damage", damage);
+        }
+
+        /// <summary>
+        /// Turns a digit-only TAG_String id (written by INVedit 1.1.0) into a TAG_Short.
+        /// Other ids, such as "minecraft:stone", are left alone.
+        /// </summary>
+        /// <returns>True when the id was converted.</returns>
+        internal static bool FixStringId(NbtTag item)
+        {
+            NbtTag id;
+            if (!item.TryGet("id", out id) || id.Type != NbtTagType.String) return false;
+            short numeric;
+            // NumberStyles.None accepts digits only: no sign, spaces or separators.
+            if (!short.TryParse((string)id, NumberStyles.None, CultureInfo.InvariantCulture,
+                    out numeric))
+                return false;
+            id.Value = numeric;
+            return true;
         }
     }
 }

@@ -64,6 +64,15 @@ namespace INVedit
             return name;
         }
 
+        /// <summary>The notice shown after a save converted text item ids to numbers.</summary>
+        public static string ConvertedIdsText(int count)
+        {
+            return count + (count == 1 ? " item id was" : " item ids were")
+                + " stored as text, which Minecraft 1.7 cannot read, and "
+                + (count == 1 ? "was" : "were") + " saved as numbers.";
+        }
+
+        /// <summary>The confirmation shown before a world file is overwritten.</summary>
         public static string ConfirmText(string datPath)
         {
             return "This overwrites " + DisplayName(datPath) + ". A .backup copy is made first. Continue?";

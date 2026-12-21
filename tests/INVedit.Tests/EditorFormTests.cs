@@ -190,7 +190,7 @@ namespace INVedit.Tests
 			Assert.Equal(NbtTagType.Short, s.tag["id"].Type);
 			Assert.Equal((short)387, (short)s.tag["id"]);
 
-			Item str = new Item("386");
+			Item str = new Item(NbtTag.CreateCompound("id", "386"));
 			str.ID = "387";
 			Assert.Equal(NbtTagType.String, str.tag["id"].Type);
 			Assert.Equal("387", str.ID);
