@@ -4,26 +4,32 @@ using System.Drawing;
 using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
+using INVedit.Formats;
 using Minecraft.NBT;
 
 namespace INVedit
 {
+    /// <summary>Editor for an item's name, lore, leather color and head owner.</summary>
     public partial class ItemDataForm : Form
     {
+        /// <summary>The slot being edited, or null.</summary>
         ItemSlot slot;
 
+        /// <summary>Creates the window.</summary>
         public ItemDataForm()
         {
             InitializeComponent();
             UiScaler.Attach(this);
         }
 
+        /// <summary>Centers the window on its owner.</summary>
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
             CenterToParent();
         }
 
+        /// <summary>Shows the data of a slot's item.</summary>
         public void Update(ItemSlot slot)
         {
             boxName.TextChanged -= BoxNameTextChanged;
@@ -42,10 +48,11 @@ namespace INVedit
 
             boxName.Enabled = (item != null);
             boxLore.Enabled = (item != null);
-            boxColor.Enabled = (item != null && (item.ID == "298" || item.ID == "299" ||
-                                                 item.ID == 300 + "" || item.ID == 301 + ""));
+            boxColor.Enabled = (item != null && item.Era == FormatEra.A &&
+                                item.Kind == ItemKind.LeatherArmor);
             panelColor.Enabled = boxColor.Enabled;
-            boxPlayer.Enabled = (item != null && item.ID == 397 + "");
+            boxPlayer.Enabled = (item != null && item.Era == FormatEra.A &&
+                                 item.Kind == ItemKind.PlayerHead);
 
             if (item != null && item.tag.Contains("tag"))
             {
@@ -75,24 +82,29 @@ namespace INVedit
             boxPlayer.TextChanged += BoxPlayerTextChanged;
         }
 
+        /// <summary>Offers the wiki page on formatting codes.</summary>
         void BtnHelpClick(object sender, EventArgs e)
         {
-            var result = MessageBox.Show("There's a number of formatting codes which you can use\n" +
-                                         "to make text in different colors and styles. Do you want\n" +
-                                         "to go to the Minecraft Wiki page on formatting codes?",
-                                         "Information", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+            var result = MessageBox.Show(
+                "There's a number of formatting codes which you can use\n" +
+                "to make text in different colors and styles. Do you want\n" +
+                "to go to the Minecraft Wiki page on formatting codes?",
+                "Information", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
             if (result == DialogResult.Yes)
                 Process.Start("http://www.minecraftwiki.net/wiki/Formatting_codes");
         }
 
+        /// <summary>Explains what happens to the data of a placed head.</summary>
         void BtnHelp2Click(object sender, EventArgs e)
         {
             MessageBox.Show("When items are placed in the world, they lose their item NBT data.\n" +
-                            "Player heads, when placed, will use the skin of a player if you entered\n" +
+                            "Player heads, when placed, will use the skin of a player if you " +
+                            "entered\n" +
                             "their name here, but it will always drop a generic head when broken.",
                             "Information", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
+        /// <summary>Stores or removes the custom name.</summary>
         void BoxNameTextChanged(object sender, EventArgs e)
         {
             var tag = (slot.Item.tag.Contains("tag") ? slot.Item.tag["tag"] : null);
@@ -118,6 +130,7 @@ namespace INVedit
             slot.CallChanged();
         }
 
+        /// <summary>Stores or removes the lore.</summary>
         void BoxLoreTextChanged(object sender, EventArgs e)
         {
             var tag = (slot.Item.tag.Contains("tag") ? slot.Item.tag["tag"] : null);
@@ -147,6 +160,7 @@ namespace INVedit
             slot.CallChanged();
         }
 
+        /// <summary>Picks a color with the color dialog.</summary>
         void PanelColorClick(object sender, EventArgs e)
         {
             if (colorDialog.ShowDialog() == DialogResult.Cancel) return;
@@ -154,6 +168,7 @@ namespace INVedit
             boxColor.Text = (color.ToArgb() & 0xFFFFFF).ToString("X6");
         }
 
+        /// <summary>Stores or removes the leather color.</summary>
         void BoxColorTextChanged(object sender, EventArgs e)
         {
             Color color;
@@ -185,6 +200,7 @@ namespace INVedit
             slot.CallChanged();
         }
 
+        /// <summary>Stores or removes the head owner.</summary>
         void BoxPlayerTextChanged(object sender, EventArgs e)
         {
             var tag = (slot.Item.tag.Contains("tag") ? slot.Item.tag["tag"] : null);
@@ -204,13 +220,15 @@ namespace INVedit
             slot.CallChanged();
         }
 
+        /// <summary>Parses a RRGGBB color; empty text means no color.</summary>
         bool ValidateColor(string str, out Color color)
         {
             color = Color.Transparent;
             if (str == "") return true;
             if (str.Length != 6) return false;
             int c;
-            if (!int.TryParse(str, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out c)) return false;
+            if (!int.TryParse(str, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out c))
+                return false;
             color = Color.FromArgb(c >> 16, (c >> 8) & 0xFF, c & 0xFF);
             return true;
         }

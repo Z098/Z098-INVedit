@@ -387,3 +387,12 @@
   tests and 112 release self-tests passed.
 - S4 notes added to memory/v1.2.0-plan.md.
 - Next: S4 (stack and adapters).
+
+## 2026-12-21 - v1.2.0 step S4 done (per-era item adapters)
+
+- Added the era A and B item adapters and cross-era conversion (`Formats/`).
+- Review: blocked first, fixes approved (reviews/2026-12-21-v1.2.0-s4-70eaf8a.md). Full suite
+  passed (530 tests, release self-tests included in the run).
+- Warning: dev builds must not be used on real 1.8 or later worlds until S7.
+- S7 exit criteria from the review added to memory/v1.2.0-plan.md.
+- Next: S5 (PlayerInventory).

@@ -6,6 +6,7 @@ using Minecraft.NBT;
 
 namespace INVedit
 {
+    /// <summary>Editor for the enchantments of an item.</summary>
     public partial class EnchantForm : Form, IScalable
     {
         // Design widths of the two columns. ColumnHeader is not a Control, so UiScaler cannot
@@ -13,9 +14,13 @@ namespace INVedit
         int baseNameWidth = -1, baseLevelWidth = -1;
         bool scalingColumns;
 
+        /// <summary>The slot being edited, or null.</summary>
         ItemSlot slot;
-        Dictionary<string, Tuple<NbtTag, ListViewItem>> enchantments = new Dictionary<string, Tuple<NbtTag, ListViewItem>>();
+        /// <summary>The listed enchantments and their rows, by enchantment id.</summary>
+        Dictionary<string, Tuple<NbtTag, ListViewItem>> enchantments =
+            new Dictionary<string, Tuple<NbtTag, ListViewItem>>();
 
+        /// <summary>Creates the window.</summary>
         public EnchantForm()
         {
             InitializeComponent();
@@ -23,12 +28,14 @@ namespace INVedit
             UiScaler.Attach(this);
         }
 
+        /// <summary>Centers the window on its owner.</summary>
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
             CenterToParent();
         }
 
+        /// <summary>Shows the enchantments of a slot's item.</summary>
         public void Update(ItemSlot slot)
         {
             boxEnchantments.ItemSelectionChanged -= BoxEnchantmentsItemSelectionChanged;
@@ -58,7 +65,7 @@ namespace INVedit
                 foreach (var kvp in Data.enchantments)
                 {
                     var enchantment = kvp.Value;
-                    if (boxAllow.Checked || enchantment.items.Contains(slot.Item.ID))
+                    if (boxAllow.Checked || enchantment.items.Contains(slot.Item.CatalogId))
                         boxName.Items.Add(enchantment);
                 }
 
@@ -70,14 +77,16 @@ namespace INVedit
                         if (enchantments.ContainsKey(id))
                         {
                             MessageBox.Show("Duplicate enchantment with ID '" + id + "' discarded.",
-                                            "Warning", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                                                "Warning", MessageBoxButtons.OK,
+                                                MessageBoxIcon.Warning);
                             continue;
                         }
                         string name;
                         if (Data.enchantments.ContainsKey(id))
                             name = Data.enchantments[id].name;
                         else name = "Unknown enchantment " + id;
-                        var listItem = new ListViewItem(new string[] { name, ((short)ench["lvl"]).ToString() });
+                        var listItem = new ListViewItem(
+                            new string[] { name, ((short)ench["lvl"]).ToString() });
                         listItem.Tag = id;
                         boxEnchantments.Items.Add(listItem);
                         enchantments.Add(id, Tuple.Create(ench, listItem));
@@ -90,7 +99,9 @@ namespace INVedit
             editLevel.ValueChanged += EditLevelValueChanged;
         }
 
+        /// <summary>The temporary list entry for an unknown id, or null.</summary>
         Data.Enchantment lastEnchantment = null;
+        /// <summary>Shows one enchantment id in the edit controls.</summary>
         void SelectEnchantment(string id)
         {
             boxEnchantments.ItemSelectionChanged -= BoxEnchantmentsItemSelectionChanged;
@@ -114,16 +125,20 @@ namespace INVedit
                 boxName.Items.Remove(lastEnchantment);
             if (enchantment == null)
             {
-                lastEnchantment = new Data.Enchantment(id, "Unknown enchantment " + id, 0, new List<string>());
+                lastEnchantment = new Data.Enchantment(
+                    id, "Unknown enchantment " + id, 0, new List<string>());
                 boxName.SelectedIndex = boxName.Items.Add(lastEnchantment);
             }
             else if (!boxName.Items.Contains(enchantment))
                 boxName.SelectedIndex = boxName.Items.Add(enchantment);
             else boxName.Text = enchantment.name;
 
-            editLevel.Enabled = boxAllow.Checked || (enchantment != null && enchantment.items.Contains(slot.Item.ID) &&
-                                                     (tag == null || (short)tag["lvl"] >= 0 && (short)tag["lvl"] <= enchantment.max));
-            bool allow = boxAllow.Checked || enchantment == null || (tag != null && ((short)tag["lvl"] < 0 || (short)tag["lvl"] > enchantment.max));
+            editLevel.Enabled = boxAllow.Checked ||
+                (enchantment != null && enchantment.items.Contains(slot.Item.CatalogId) &&
+                 (tag == null ||
+                  (short)tag["lvl"] >= 0 && (short)tag["lvl"] <= enchantment.max));
+            bool allow = boxAllow.Checked || enchantment == null ||
+                (tag != null && ((short)tag["lvl"] < 0 || (short)tag["lvl"] > enchantment.max));
             editLevel.Minimum = allow ? -32768 : 0;
             editLevel.Maximum = allow ? (short)32767 : enchantment.max;
             editLevel.Value = (tag != null) ? (short)tag["lvl"] : (short)0;
@@ -133,6 +148,7 @@ namespace INVedit
             boxName.SelectedIndexChanged += BoxNameSelectedIndexChanged;
             editLevel.ValueChanged += EditLevelValueChanged;
         }
+        /// <summary>Clears the edit controls.</summary>
         void DeselectEnchantment()
         {
             boxEnchantments.ItemSelectionChanged -= BoxEnchantmentsItemSelectionChanged;
@@ -152,6 +168,7 @@ namespace INVedit
             boxName.SelectedIndexChanged += BoxNameSelectedIndexChanged;
             editLevel.ValueChanged += EditLevelValueChanged;
         }
+        /// <summary>Sets the level of the selected enchantment; 0 removes it.</summary>
         void ChangeLevel(short level)
         {
             boxEnchantments.ItemSelectionChanged -= BoxEnchantmentsItemSelectionChanged;
@@ -167,7 +184,8 @@ namespace INVedit
             {
                 if (!existed)
                 {
-                    var listItem = new ListViewItem(new string[] { enchantment.name, editLevel.Value.ToString() });
+                    var listItem = new ListViewItem(
+                        new string[] { enchantment.name, editLevel.Value.ToString() });
                     listItem.Tag = enchantment.id;
                     boxEnchantments.Items.Add(listItem);
                     listItem.Selected = true;
@@ -194,27 +212,33 @@ namespace INVedit
             editLevel.ValueChanged += EditLevelValueChanged;
         }
 
+        /// <summary>Selects the typed enchantment id.</summary>
         void EditIdValueChanged(object sender, EventArgs e)
         {
             SelectEnchantment(editId.Value + "");
         }
+        /// <summary>Selects the chosen enchantment.</summary>
         void BoxNameSelectedIndexChanged(object sender, EventArgs e)
         {
             if (boxName.SelectedItem != null)
                 SelectEnchantment(((Data.Enchantment)boxName.SelectedItem).id);
         }
-        void BoxEnchantmentsItemSelectionChanged(object sender, ListViewItemSelectionChangedEventArgs e)
+        /// <summary>Follows the selection in the list.</summary>
+        void BoxEnchantmentsItemSelectionChanged(
+            object sender, ListViewItemSelectionChangedEventArgs e)
         {
             if (e.IsSelected)
                 SelectEnchantment((string)e.Item.Tag);
             else DeselectEnchantment();
         }
 
+        /// <summary>Applies a typed level.</summary>
         void EditLevelValueChanged(object sender, EventArgs e)
         {
             ChangeLevel((short)editLevel.Value);
         }
 
+        /// <summary>Widens or narrows what may be chosen.</summary>
         void BoxAllowCheckedChanged(object sender, EventArgs e)
         {
             if (slot == null || slot.Item == null) return;
@@ -235,7 +259,7 @@ namespace INVedit
             foreach (var kvp in Data.enchantments)
             {
                 var ench = kvp.Value;
-                if (boxAllow.Checked || ench.items.Contains(slot.Item.ID))
+                if (boxAllow.Checked || ench.items.Contains(slot.Item.CatalogId))
                 {
                     if (!boxName.Items.Contains(ench)) boxName.Items.Add(ench);
                 }
@@ -245,13 +269,16 @@ namespace INVedit
 
             if (boxName.SelectedItem == null) return;
 
-            editLevel.Enabled = boxAllow.Checked || (enchantment != null && enchantment.items.Contains(slot.Item.ID) &&
-                                                     editLevel.Value >= 0 && editLevel.Value <= enchantment.max);
-            bool allow = boxAllow.Checked || enchantment == null || editLevel.Value < 0 || editLevel.Value > enchantment.max;
+            editLevel.Enabled = boxAllow.Checked ||
+                (enchantment != null && enchantment.items.Contains(slot.Item.CatalogId) &&
+                  editLevel.Value >= 0 && editLevel.Value <= enchantment.max);
+            bool allow = boxAllow.Checked || enchantment == null || editLevel.Value < 0 ||
+                editLevel.Value > enchantment.max;
             editLevel.Minimum = allow ? -32768 : 0;
             editLevel.Maximum = allow ? (short)32767 : enchantment.max;
         }
 
+        /// <summary>Removes the selected enchantment on the Delete key.</summary>
         void BoxEnchantmentsKeyDown(object sender, KeyEventArgs e)
         {
             if ((e.KeyCode & Keys.Delete) != Keys.Delete ||
@@ -261,7 +288,8 @@ namespace INVedit
             DeselectEnchantment();
         }
 
-        /// <summary>Called by <see cref="UiScaler"/>: scales the list column widths from the design widths.</summary>
+        /// <summary>Called by <see cref="UiScaler"/>: scales the list column widths from the
+        /// design widths.</summary>
         public void ApplyScale(double factor)
         {
             if (baseNameWidth < 0)
@@ -278,6 +306,7 @@ namespace INVedit
             finally { scalingColumns = false; }
         }
 
+        /// <summary>Keeps the user from resizing the columns.</summary>
         void BoxEnchantmentsColumnWidthChanging(object sender, ColumnWidthChangingEventArgs e)
         {
             if (scalingColumns) return;

@@ -8,26 +8,43 @@ using System.Collections.Generic;
 
 namespace INVedit
 {
+    /// <summary>An inventory slot: draws its item and handles drag and drop, keys and the
+    /// wheel.</summary>
     public class ItemSlot : CheckBox, IScalable
     {
         // Drawing sizes are written for 100% and multiplied by the current layout factor (see S).
+        /// <summary>Font of the damage and id labels.</summary>
         Font font1 = new Font(FontFamily.GenericMonospace, 8, FontStyle.Bold);
-        // Item count font (Segoe UI Bold, or generic bold sans-serif); created lazily from the slot width.
+        // Item count font (Segoe UI Bold, or generic bold sans-serif); created lazily from
+        // the slot width.
+        /// <summary>Font of the item count, or null until first drawn.</summary>
         Font countFont;
+        /// <summary>Pixel size for which the count font was made.</summary>
         float countFontPixels;
+        /// <summary>Current layout factor.</summary>
         double scale = 1.0;
+        /// <summary>The item that the drag source gets back after a move (a swap or a
+        /// rest).</summary>
         protected static Item other = null;
 
+        /// <summary>Raised for all slots when a drag starts.</summary>
         protected static event Action DragBegin = delegate { };
+        /// <summary>Raised for all slots when a drag ends.</summary>
         protected static event Action DragEnd = delegate { };
 
+        /// <summary>Whether this is the slot that the number boxes edit.</summary>
         public bool Selected { get; set; }
+        /// <summary>Slot byte of the inventory.</summary>
         public byte Slot { get; set; }
+        /// <summary>The item in the slot, or null.</summary>
         public Item Item { get; set; }
+        /// <summary>Image shown while the slot is empty.</summary>
         public Image Default { get; set; }
 
+        /// <summary>Raised after the item changed; true when only its details changed.</summary>
         public event Action<bool> Changed = delegate { };
 
+        /// <summary>Creates an empty slot.</summary>
         public ItemSlot(byte slot)
         {
             Slot = slot;
@@ -39,9 +56,11 @@ namespace INVedit
             TabStop = false;
         }
 
+        /// <summary>Raises <see cref="Changed"/> after an editor changed the item.</summary>
         internal void CallChanged() { Changed(true); }
 
-        /// <summary>Sets the layout factor used for the custom drawing (image, count text, durability bar).</summary>
+        /// <summary>Sets the layout factor used for the custom drawing (image, count text,
+        /// durability bar).</summary>
         public void ApplyScale(double factor)
         {
             scale = factor;
@@ -51,8 +70,10 @@ namespace INVedit
             Invalidate();
         }
 
+        /// <summary>A 100% drawing size at the current layout factor.</summary>
         int S(int value) { return ScaleCalculator.Scale(value, scale); }
 
+        /// <summary>Releases the fonts.</summary>
         protected override void Dispose(bool disposing)
         {
             if (disposing)
@@ -63,6 +84,8 @@ namespace INVedit
             base.Dispose(disposing);
         }
 
+        /// <summary>Starts a drag (left button) or fills the stack and repairs it (right
+        /// button).</summary>
         protected override void OnMouseDown(MouseEventArgs e)
         {
             LostFocus -= OnLostFocus;
@@ -74,7 +97,8 @@ namespace INVedit
                     Checked = true;
                     DragBegin();
                     other = Item;
-                    DragDropEffects final = DoDragDrop(Item, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link);
+                    DragDropEffects final = DoDragDrop(Item,
+                        DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link);
                     DragEnd();
                     if (final == DragDropEffects.Move) { Item = other; Changed(false); }
                     Checked = false;
@@ -91,12 +115,14 @@ namespace INVedit
             Refresh();
         }
 
+        /// <summary>Redraws once the slot loses the focus.</summary>
         void OnLostFocus(object sender, EventArgs e)
         {
             LostFocus -= OnLostFocus;
             Refresh();
         }
 
+        /// <summary>Deletes the item on the Delete key.</summary>
         protected override void OnKeyDown(KeyEventArgs e)
         {
             if ((e.KeyCode & Keys.Delete) != Keys.Delete) return;
@@ -106,6 +132,7 @@ namespace INVedit
             Refresh();
         }
 
+        /// <summary>Chooses between move, copy, split and refuse for a dragged item.</summary>
         protected override void OnDragOver(DragEventArgs e)
         {
             if (e.Data.GetDataPresent(typeof(Item)))
@@ -141,6 +168,7 @@ namespace INVedit
             else e.Effect = DragDropEffects.None;
         }
 
+        /// <summary>Places, merges or splits the dragged item.</summary>
         protected override void OnDragDrop(DragEventArgs e)
         {
             OnDragOver(e);
@@ -150,7 +178,7 @@ namespace INVedit
             {
                 if (Item == null)
                 {
-                    Item = new Item(item.tag);
+                    Item = item.Clone();
                     Item.Slot = Slot;
                     Item.Count -= (byte)(item.Count / 2);
                     item.Count -= Item.Count;
@@ -162,11 +190,12 @@ namespace INVedit
                     item.Count -= (byte)(Item.Count - count);
                 }
             }
-            else if (e.Effect == DragDropEffects.Move && Item != null && item.ID == Item.ID && Item.Damage == item.Damage)
+            else if (e.Effect == DragDropEffects.Move && Item != null && item.ID == Item.ID &&
+                     Item.Damage == item.Damage)
             {
                 byte count = (byte)Math.Min((int)Item.Count + item.Count, item.Stack);
                 byte over = (byte)Math.Max((int)Item.Count + item.Count - item.Stack, 0);
-                Item = new Item(Item.tag);
+                Item = Item.Clone();
                 Item.Slot = Slot;
                 Item.Count = count;
                 if (over > 0) other.Count = over;
@@ -177,7 +206,7 @@ namespace INVedit
                 other = Item; Item = item;
                 if (e.Effect == DragDropEffects.Copy)
                 {
-                    Item = new Item(Item.tag);
+                    Item = Item.Clone();
                     Item.Slot = Slot;
                 }
                 else Item.Slot = Slot;
@@ -189,22 +218,31 @@ namespace INVedit
             Focus();
         }
 
+        /// <summary>Changes the count, or with Shift the damage or variant.</summary>
         protected override void OnMouseWheel(MouseEventArgs e)
         {
             if (Item == null) return;
-            int count = (((Control.ModifierKeys & Keys.Control) == Keys.Control) ? 4 : 1) * Math.Sign(e.Delta);
+            int count = (((Control.ModifierKeys & Keys.Control) == Keys.Control) ? 4 : 1) *
+                Math.Sign(e.Delta);
             if ((Control.ModifierKeys & Keys.Shift) == Keys.Shift)
             {
                 int before = Item.Damage;
                 if (Item.MaxDamage > 0)
-                    Item.Damage = (short)Math.Min(Math.Max((int)Item.Damage + Math.Max(Math.Abs(count * (int)Item.MaxDamage / 32), 1) * -Math.Sign(count), 0), Item.MaxDamage);
+                {
+                    int step = Math.Max(Math.Abs(count * (int)Item.MaxDamage / 32), 1);
+                    int damage = (int)Item.Damage + step * -Math.Sign(count);
+                    Item.Damage = (short)Math.Min(Math.Max(damage, 0), Item.MaxDamage);
+                }
                 else if (Item.Alternative)
                 {
-                    Dictionary<string, Data.Item> items = Data.items[Item.ID];
+                    Dictionary<string, Data.Item> items = Data.items[Item.CatalogId];
                     List<string> list = new List<string>(items.Keys);
                     int index = list.IndexOf(Item.Damage + "");
                     if (index == -1) return;
-                    if (count > 0) { if (index < list.Count - 1) Item.Damage = short.Parse(list[index + 1]); }
+                    if (count > 0)
+                    {
+                        if (index < list.Count - 1) Item.Damage = short.Parse(list[index + 1]);
+                    }
                     else { if (index > 0) Item.Damage = short.Parse(list[index - 1]); }
                 }
                 if (before == Item.Damage) return;
@@ -221,12 +259,17 @@ namespace INVedit
             Refresh();
         }
 
+        /// <summary>Draws the selection frame, icon, count and damage.</summary>
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
 
             Graphics g = e.Graphics;
-            if (Selected) using (Pen pen = new Pen(Color.Black)) { g.DrawRectangle(pen, S(4), S(4), Width - 2 * S(4) - 1, Height - 2 * S(4) - 1); }
+            if (Selected)
+                using (Pen pen = new Pen(Color.Black))
+                {
+                    g.DrawRectangle(pen, S(4), S(4), Width - 2 * S(4) - 1, Height - 2 * S(4) - 1);
+                }
 
             Image image = Default;
             if (Item != null) image = Item.Image;
@@ -236,9 +279,12 @@ namespace INVedit
             g.PixelOffsetMode = PixelOffsetMode.Half;
 
             if (Item != null && Item.Enchanted)
-                using (SolidBrush tint = new SolidBrush(Color.FromArgb(80, Color.SlateBlue))) g.FillRectangle(tint, S(5), S(5), Width - 2 * S(5), Height - 2 * S(5));
+                using (SolidBrush tint = new SolidBrush(Color.FromArgb(80, Color.SlateBlue)))
+                    g.FillRectangle(tint, S(5), S(5), Width - 2 * S(5), Height - 2 * S(5));
 
-            int imageSize = S(32); g.DrawImage(image, (ClientSize.Width - imageSize) / 2, (ClientSize.Height - imageSize) / 2, imageSize, imageSize);
+            int imageSize = S(32);
+            g.DrawImage(image, (ClientSize.Width - imageSize) / 2,
+                (ClientSize.Height - imageSize) / 2, imageSize, imageSize);
 
             if (Item == null) return;
 
@@ -266,16 +312,19 @@ namespace INVedit
                     color1 = Color.FromArgb(172, 0, 0);
                 DrawCount(g, color1, color2, value);
             }
-            if (Data.items.ContainsKey(Item.ID) &&
-                !Data.items[Item.ID].ContainsKey(Item.Damage + ""))
+            if (Item.Known &&
+                !Data.items[Item.CatalogId].ContainsKey(Item.Damage + ""))
             {
                 if (Item.Damage > 0 && Item.Damage <= Item.MaxDamage && Item.MaxDamage > 0)
                 {
-                    Rectangle rect = new Rectangle(S(5), ClientSize.Height - S(8), ClientSize.Width - 2 * S(5), Math.Max(S(3), 1));
-                    using (SolidBrush back = new SolidBrush(Color.Black)) g.FillRectangle(back, rect);
+                    Rectangle rect = new Rectangle(S(5), ClientSize.Height - S(8),
+                        ClientSize.Width - 2 * S(5), Math.Max(S(3), 1));
+                    using (SolidBrush back = new SolidBrush(Color.Black))
+                        g.FillRectangle(back, rect);
                     byte b = (byte)(Item.Damage * 255 / Item.MaxDamage);
                     Color color = Color.FromArgb(b, 255 - b, 0);
-                    int width = (int)((1 - (double)Item.Damage / Item.MaxDamage) * (ClientSize.Width - 2 * S(5)));
+                    int width = (int)((1 - (double)Item.Damage / Item.MaxDamage) *
+                        (ClientSize.Width - 2 * S(5)));
                     rect = new Rectangle(S(5), ClientSize.Height - S(8), width, Math.Max(S(3), 1));
                     using (SolidBrush bar = new SolidBrush(color)) g.FillRectangle(bar, rect);
                 }
@@ -301,7 +350,8 @@ namespace INVedit
             }
         }
 
-        /// <summary>The count font for the current slot width. Rebuilt only when the width changes.</summary>
+        /// <summary>The count font for the current slot width. Rebuilt only when the width
+        /// changes.</summary>
         Font GetCountFont()
         {
             float pixels = CountFont.PixelSize(ClientSize.Width);
@@ -316,7 +366,8 @@ namespace INVedit
             return countFont;
         }
 
-        /// <summary>Draws the item count at the bottom right: dark outline and shadow, then the text, all offsets scaled by S().</summary>
+        /// <summary>Draws the item count at the bottom right: dark outline and shadow, then
+        /// the text, all offsets scaled by S().</summary>
         void DrawCount(Graphics g, Color outline, Color text, string value)
         {
             Font font = GetCountFont();
@@ -338,16 +389,20 @@ namespace INVedit
             g.TextRenderingHint = oldHint;
         }
 
+        /// <summary>Draws a damage label at a scaled offset.</summary>
         void DrawString(Graphics g, Color color, int x, int y, string text)
         {
             using (SolidBrush brush = new SolidBrush(color))
                 g.DrawString(text, font1, brush, S(x) + S(2), S(y) + S(1));
         }
+        /// <summary>Draws a label centred on the slot.</summary>
         void DrawString3(Graphics g, Color color, int x, int y, string text)
         {
-            using (StringFormat format = new StringFormat() { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+            using (StringFormat format = new StringFormat()
+                { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
             using (SolidBrush brush = new SolidBrush(color))
-                g.DrawString(text, font1, brush, ClientSize.Width / 2 + S(x), ClientSize.Width / 2 + S(y), format);
+                g.DrawString(text, font1, brush, ClientSize.Width / 2 + S(x),
+                    ClientSize.Width / 2 + S(y), format);
         }
     }
 }
