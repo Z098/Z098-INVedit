@@ -6,14 +6,23 @@ namespace INVedit
     /// <summary>Pure logic for plain Save (.inv only) and Save to world (existing .dat).</summary>
     public static class SaveLogic
     {
+        /// <summary>Whether the name ends in .inv.</summary>
         public static bool IsInvFile(string path)
         {
-            return path != null && string.Equals(Path.GetExtension(path), ".inv", StringComparison.OrdinalIgnoreCase);
+            return HasExtension(path, ".inv");
         }
 
+        /// <summary>Whether the name ends in .dat.</summary>
         public static bool IsDatFile(string path)
         {
-            return path != null && string.Equals(Path.GetExtension(path), ".dat", StringComparison.OrdinalIgnoreCase);
+            return HasExtension(path, ".dat");
+        }
+
+        /// <summary>Compares the extension without regard to case.</summary>
+        static bool HasExtension(string path, string extension)
+        {
+            return path != null && string.Equals(
+                Path.GetExtension(path), extension, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
@@ -27,7 +36,9 @@ namespace INVedit
                 if (string.IsNullOrEmpty(openFile))
                 {
                     string t = tabText;
-                    if (string.IsNullOrWhiteSpace(t) || t.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return "unnamed.inv";
+                    if (string.IsNullOrWhiteSpace(t)
+                        || t.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                        return "unnamed.inv";
                     return IsInvFile(t) ? t : Path.ChangeExtension(t, ".inv");
                 }
                 if (IsInvFile(openFile)) return Path.GetFileName(openFile);
@@ -43,16 +54,19 @@ namespace INVedit
             catch (Exception) { return "unnamed.inv"; }
         }
 
-        /// <summary>Plain Save only writes .inv: a missing or .dat extension becomes .inv, so no new .dat is ever created.</summary>
+        /// <summary>Plain Save only writes .inv: a missing or .dat extension becomes .inv, so
+        /// no new .dat is ever created.</summary>
         public static string EnsureInvExtension(string path)
         {
             if (string.IsNullOrEmpty(path)) return path;
             if (IsInvFile(path)) return path;
-            if (IsDatFile(path) || string.IsNullOrEmpty(Path.GetExtension(path))) return Path.ChangeExtension(path, ".inv");
+            if (IsDatFile(path) || string.IsNullOrEmpty(Path.GetExtension(path)))
+                return Path.ChangeExtension(path, ".inv");
             return path + ".inv";
         }
 
-        /// <summary>The name shown to the user for a world file: the world folder for level.dat, else the file name.</summary>
+        /// <summary>The name shown to the user for a world file: the world folder for
+        /// level.dat, else the file name.</summary>
         public static string DisplayName(string datPath)
         {
             string name = Path.GetFileName(datPath);
@@ -75,7 +89,8 @@ namespace INVedit
         /// <summary>The confirmation shown before a world file is overwritten.</summary>
         public static string ConfirmText(string datPath)
         {
-            return "This overwrites " + DisplayName(datPath) + ". A .backup copy is made first. Continue?";
+            return "This overwrites " + DisplayName(datPath) + ". Close the world in Minecraft "
+                + "first. A .backup copy is made first. Continue?";
         }
     }
 }

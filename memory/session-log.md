@@ -408,3 +408,13 @@
 - Notes for S6/S7/S9 are in the review record (era check, failed-load tab, baseline,
   .inv EnderItems on overwrite). Dev builds still not for real 1.8+ worlds.
 - Next: S6 (opening and SafeWriter).
+
+## 2026-12-21 - v1.2.0 step S6 done (opening and SafeWriter)
+
+- Added `Saves/WorldFile.cs` (open, era check, missing-player chooser, baseline) and
+  `Saves/SafeWriter.cs` (session.lock, baseline and era re-check, backup, checked temp file,
+  File.Replace with fallback move, .inv era marker, offhand rule). Confirm text now says to
+  close the world in Minecraft first.
+- Review approved after fixes (reviews/2026-12-21-v1.2.0-s6-8e8f4ee.md). Open notes: no
+  backup when overwriting another .inv (S7 prompt). Full suite passed (584 tests).
+- Next: S7 (main window wiring). Dev builds still not for real 1.8+ worlds.

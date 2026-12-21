@@ -243,9 +243,11 @@ namespace INVedit.Tests
 		[Fact]
 		public void ConfirmText_UsesWorldNameForLevelDat_AndFileNameOtherwise()
 		{
-			Assert.Equal("This overwrites My World. A .backup copy is made first. Continue?",
+			const string rest = ". Close the world in Minecraft first. "
+				+ "A .backup copy is made first. Continue?";
+			Assert.Equal("This overwrites My World" + rest,
 				SaveLogic.ConfirmText(@"C:\saves\My World\level.dat"));
-			Assert.Equal("This overwrites abc.dat. A .backup copy is made first. Continue?",
+			Assert.Equal("This overwrites abc.dat" + rest,
 				SaveLogic.ConfirmText(@"C:\saves\W\playerdata\abc.dat"));
 		}
 	}
