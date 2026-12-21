@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using INVedit.Formats;
 using Minecraft.NBT;
 
@@ -31,6 +32,57 @@ namespace INVedit.Model
 
         /// <summary>A copy of the file's EnderItems list, or null.</summary>
         NbtTag ender;
+
+        /// <summary>Whether the loaded file's version has an offhand slot, which the window
+        /// then shows even while it is empty.</summary>
+        bool offhandShown;
+
+        /// <summary>
+        /// Whether the tab holds what the offhand is to contain, so that a save makes any
+        /// target match it: its version has the slot, or there is an item in it.
+        /// </summary>
+        public bool HoldsOffhand
+        {
+            get { return offhandShown || items.Keys.Any(k => k.Group == SlotGroup.Offhand); }
+        }
+
+        /// <summary>
+        /// Whether the tab holds an Ender Chest: the loaded file had the list. A new tab, or a
+        /// .inv file without the list, writes only the slots that were filled, so that a
+        /// target's chest is not emptied by a tab that never had one.
+        /// </summary>
+        public bool HoldsEnder { get { return ender != null; } }
+
+        /// <summary>
+        /// The Ender Chest slots of a target whose item a save would remove or replace. A tab
+        /// that holds a chest empties the slots it has no item in; other tabs only touch the
+        /// slots they fill. An item that a conversion rewrites counts as replaced.
+        /// </summary>
+        /// <param name="player">The target's player compound. It is not changed.</param>
+        /// <returns>The slot numbers, 0 to 26.</returns>
+        /// <exception cref="InvalidOperationException">The list has another tag type.
+        /// </exception>
+        public IList<int> EnderLosses(NbtTag player)
+        {
+            var target = new PlayerInventory();
+            target.Index(FindList(player, SlotKey.EnderList), SlotKey.TryFromEnder);
+            var lost = new List<int>();
+            foreach (SlotKey key in SlotKey.All)
+            {
+                NbtTag entry;
+                if (!target.originals.TryGetValue(key, out entry)) continue;
+                Item item = this[key];
+                if (item == null)
+                {
+                    if (HoldsEnder) lost.Add(key.Index);
+                    continue;
+                }
+                NbtTag stack = item.tag.Clone();
+                item.Adapter.WriteSlot(stack, key.SlotByte);
+                if (!NbtCompare.AreEqual(entry, stack)) lost.Add(key.Index);
+            }
+            return lost;
+        }
 
         /// <summary>The item of a slot, or null. Setting null empties the slot.</summary>
         /// <param name="key">The slot.</param>
@@ -75,7 +127,7 @@ namespace INVedit.Model
         /// <param name="player">The compound that was read or written.</param>
         /// <param name="adapter">As for <see cref="Load"/>.</param>
         /// <remarks>A window that shows the offhand or the Ender Chest must refill those slots
-        /// afterwards.</remarks>
+        /// afterwards (see <c>Page.RefillItems</c>).</remarks>
         public void Accept(NbtTag player, IEraAdapter adapter = null)
         {
             Read(player, true, adapter);
@@ -100,9 +152,11 @@ namespace INVedit.Model
 
             // A player's DataVersion tells the era better than a single item can.
             if (adapter == null) adapter = EraAdapterBase.ForPlayer(player);
+            offhandShown = adapter != null && adapter.HasOffhand;
             foreach (SlotKey key in SlotKey.All)
             {
-                if (keepShown && IsAlwaysWritten(key)) continue;
+                if (keepShown && (key.Group == SlotGroup.Main || key.Group == SlotGroup.Armor))
+                    continue;
                 NbtTag stack;
                 if (!originals.TryGetValue(key, out stack)) items.Remove(key);
                 else items[key] = adapter == null ? new Item(stack) : new Item(stack, adapter);
@@ -112,16 +166,18 @@ namespace INVedit.Model
 
         /// <summary>
         /// Writes the items into a freshly loaded player or .inv root. Main and armor slots are
-        /// made to match the model; offhand and Ender Chest only where the model's item was
-        /// changed, so that what the user cannot see is never replaced. In a 1.7 file,
+        /// made to match the model, and so are the offhand and Ender Chest when the tab holds
+        /// them (see <see cref="HoldsOffhand"/> and <see cref="HoldsEnder"/>), else only where
+        /// the model's item was changed, so that what the tab never had is not replaced. In a
+        /// 1.7 file,
         /// digit-only text ids of the written items become TAG_Short. The model's items are not
         /// changed, so that a failed save can be repeated (see <see cref="FixStringIds"/>).
         /// </summary>
         /// <param name="player">The target compound.</param>
         /// <param name="replaceFile">True for a .inv file that is new or is not the one that
-        /// was loaded: its Inventory list is first replaced by the loaded one, so that entries
-        /// that are not shown go along. An EnderItems list is only added, never replaced.
-        /// </param>
+        /// was loaded: its Inventory and EnderItems lists are first replaced by the loaded ones
+        /// (or removed), so that entries that are not shown go along and nothing of the
+        /// overwritten file is mixed in.</param>
         /// <returns>The number of ids converted in the written items.</returns>
         /// <exception cref="InvalidOperationException">A list has another tag type.
         /// </exception>
@@ -169,7 +225,8 @@ namespace INVedit.Model
         public bool TryConvert(IEraAdapter target, out PlayerInventory converted,
             out int count, out IList<string> problems)
         {
-            var copy = new PlayerInventory { inventory = inventory, ender = ender };
+            var copy = new PlayerInventory
+                { inventory = inventory, ender = ender, offhandShown = offhandShown };
             foreach (var pair in originals) copy.originals.Add(pair.Key, pair.Value);
             foreach (var pair in items) copy.items.Add(pair.Key, pair.Value);
             count = 0;
@@ -206,10 +263,11 @@ namespace INVedit.Model
             }
         }
 
-        /// <summary>Whether the window shows the slot, so that the model decides it.</summary>
-        static bool IsAlwaysWritten(SlotKey key)
+        /// <summary>Whether the tab holds the slot, so that the model decides it.</summary>
+        bool IsAlwaysWritten(SlotKey key)
         {
-            return key.Group == SlotGroup.Main || key.Group == SlotGroup.Armor;
+            if (key.Group == SlotGroup.Offhand) return HoldsOffhand;
+            return key.Group != SlotGroup.Ender || HoldsEnder;
         }
 
         /// <summary>Whether the slot's item differs from the loaded entry.</summary>
@@ -318,12 +376,16 @@ namespace INVedit.Model
             return removed;
         }
 
-        /// <summary>Copies the loaded lists into a .inv file that is being replaced.</summary>
+        /// <summary>Makes the lists of a .inv file that is being replaced those that were
+        /// loaded. An empty EnderItems list is copied too: it says that the tab holds an Ender
+        /// Chest.</summary>
         void CopyLists(NbtTag player)
         {
-            if (inventory != null) player[SlotKey.InventoryList] = inventory.Clone();
-            if (ender != null && ender.Count > 0 && !player.Contains(SlotKey.EnderList))
-                player[SlotKey.EnderList] = ender.Clone();
+            player[SlotKey.InventoryList] = inventory != null
+                ? inventory.Clone() : NbtTag.CreateList(NbtTagType.Compound);
+            NbtTag old;
+            if (ender != null) player[SlotKey.EnderList] = ender.Clone();
+            else if (player.TryGet(SlotKey.EnderList, out old)) old.Remove();
         }
 
         /// <summary>Refuses anything but a compound.</summary>

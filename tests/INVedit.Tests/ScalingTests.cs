@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Windows.Forms;
 using Xunit;
 
@@ -503,7 +504,7 @@ namespace INVedit.Tests
 				Assert.Equal(ScaleCalculator.Scale(baseline, fa), button.Bounds);
 				Assert.Equal(ScaleCalculator.FontPoints(12, 200), button.Font.SizeInPoints, 2);
 				Assert.NotEmpty(page.slots);
-				foreach (ItemSlot slot in page.slots.Values)
+				foreach (ItemSlot slot in page.slots.Values.Concat(page.enderSlots.Values))
 					Assert.Equal(ScaleCalculator.Scale(new Size(48, 48), fa), slot.Size);
 
 				// change to another setting, then back: nothing may accumulate
@@ -512,7 +513,7 @@ namespace INVedit.Tests
 				Assert.Equal(fb, UiScaler.CurrentFactor, 9);
 				Assert.Equal(ScaleCalculator.Scale(baseline, fb), button.Bounds);
 				Assert.Equal(ScaleCalculator.FontPoints(16, 125), button.Font.SizeInPoints, 2);
-				foreach (ItemSlot slot in page.slots.Values)
+				foreach (ItemSlot slot in page.slots.Values.Concat(page.enderSlots.Values))
 					Assert.Equal(ScaleCalculator.Scale(new Size(48, 48), fb), slot.Size);
 
 				Settings.Current = a;
@@ -520,7 +521,7 @@ namespace INVedit.Tests
 				UiScaler.ApplyAll(); // the same setting twice must not change anything
 				Assert.Equal(ScaleCalculator.Scale(baseline, fa), button.Bounds);
 				Assert.Equal(ScaleCalculator.FontPoints(12, 200), button.Font.SizeInPoints, 2);
-				foreach (ItemSlot slot in page.slots.Values)
+				foreach (ItemSlot slot in page.slots.Values.Concat(page.enderSlots.Values))
 					Assert.Equal(ScaleCalculator.Scale(new Size(48, 48), fa), slot.Size);
 			}
 			finally

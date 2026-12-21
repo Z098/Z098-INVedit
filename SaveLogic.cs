@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace INVedit
 {
@@ -91,6 +93,34 @@ namespace INVedit
         {
             return "This overwrites " + DisplayName(datPath) + ". Close the world in Minecraft "
                 + "first. A .backup copy is made first. Continue?";
+        }
+
+        /// <summary>The addition to <see cref="ConfirmText"/> that names what is replaced
+        /// besides the inventory and armor; "" when nothing is.</summary>
+        /// <param name="offhand">Whether the tab holds an offhand slot.</param>
+        /// <param name="ender">Whether the tab holds a whole Ender Chest.</param>
+        /// <param name="lost">The world's Ender Chest slots (0 to 26) whose item the save
+        /// removes or replaces; null when the world file could not be read.</param>
+        public static string ReplacesText(bool offhand, bool ender, IList<int> lost)
+        {
+            if (lost == null)
+                return "\n\nThe world file could not be checked. Saving may remove or replace "
+                    + "items in its Ender Chest and offhand.";
+            string text = "";
+            if (offhand || ender)
+            {
+                string what = offhand && ender ? "offhand and Ender Chest"
+                    : offhand ? "offhand" : "Ender Chest";
+                text = "\n\nThe world's " + what + " will be replaced by this tab's too.";
+            }
+            if (ender)
+                return text + " Items in the world's Ender Chest that will be removed or "
+                    + "replaced: " + lost.Count + ".";
+            if (lost.Count == 0) return text;
+            // Counted from 1, row by row from the top left, as the player sees the chest.
+            return text + "\n\nThis tab fills Ender Chest slots that hold items in the world. "
+                + "Items removed: " + lost.Count + ", in slot "
+                + string.Join(", ", lost.Select(n => n + 1)) + ".";
         }
     }
 }

@@ -8,6 +8,7 @@ using System.Net;
 using System.ComponentModel;
 using System.Diagnostics;
 
+using INVedit.Formats;
 using INVedit.Saves;
 
 namespace INVedit
@@ -439,19 +440,29 @@ namespace INVedit
                 DragDropEffects.Copy | DragDropEffects.Move);
         }
 
-        /// <summary>Adds an empty 1.7 tab.</summary>
+        /// <summary>Adds an empty 1.7 tab (the button and the first menu entry).</summary>
         void BtnNewClick(object sender, EventArgs e)
         {
-            Page page = new Page();
-            page.Changed += Change;
-            Change(null);
-            page.Text = "unnamed.inv";
-            Text = "INVedit - unnamed.inv";
-            tabControl.TabPages.Add(page);
-            tabControl.SelectedTab = page;
-            btnSave.Enabled = true;
-            btnCloseTab.Enabled = true;
-            btnReload.Enabled = false;
+            AddNewTab(EraAAdapter.Instance);
+        }
+
+        /// <summary>Adds an empty 1.8 to 1.12 tab. The exact version is not known, so it
+        /// allows no more than 1.8 does.</summary>
+        void BtnNew18Click(object sender, EventArgs e)
+        {
+            AddNewTab(EraBAdapter.UnknownVersion);
+        }
+
+        /// <summary>Adds an empty tab of a version.</summary>
+        void AddNewTab(IEraAdapter adapter)
+        {
+            try
+            {
+                TabLogic.NewTab(tabControl, adapter,
+                    page => { page.Changed += Change; Change(null); });
+                ShowTabState();
+            }
+            catch (Exception ex) { Diagnostics.ShowError("Could not add a tab.", ex); }
         }
 
         /// <summary>Asks for a file and opens it.</summary>
@@ -614,13 +625,7 @@ namespace INVedit
         void TabControlDragOver(object sender, DragEventArgs e)
         {
             Point point = tabControl.PointToClient(new Point(e.X, e.Y));
-            TabPage hover = null;
-            for (int i = 0; i < tabControl.TabPages.Count; ++i)
-                if (tabControl.GetTabRect(i).Contains(point))
-                {
-                    hover = tabControl.TabPages[i];
-                    break;
-                }
+            TabPage hover = TabLogic.TabAt(tabControl, point);
             if (hover == null || hover == tabControl.SelectedTab) return;
             if (DragLogic.Payload(e.Data) == null) return;
             tabControl.SelectedTab = hover;
@@ -760,7 +765,8 @@ namespace INVedit
                 return;
             }
             if (file == null) return;
-            DialogResult result = MessageBox.Show(this, SaveLogic.ConfirmText(file),
+            string question = SaveLogic.ConfirmText(file) + TabLogic.ReplaceNote(page, file);
+            DialogResult result = MessageBox.Show(this, question,
                 "Save to world", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (result != DialogResult.Yes) return;
             Save(page, file, true);

@@ -106,6 +106,14 @@ namespace INVedit
         public static bool TryPrepare(object payload, IEraAdapter target, byte slot,
             out Item item, out string problem)
         {
+            // A slot of an older version can show an offhand item its file holds; nothing
+            // may be added to it.
+            if (slot == EraAdapterBase.OffhandSlot && !target.HasOffhand)
+            {
+                item = null;
+                problem = target.VersionName + " has no offhand slot.";
+                return false;
+            }
             var listed = payload as CatalogDrag;
             if (listed != null)
                 return Item.TryCreate(target, listed.CatalogId, listed.Preferred, slot,

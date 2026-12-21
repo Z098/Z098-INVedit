@@ -440,3 +440,14 @@
   refused signing of damaged data shows the "formatted pages" message. Full suite passed
   (623 tests).
 - Next: S9 (UI). Dev builds still not for real 1.8+ worlds.
+
+## 2026-12-21 - v1.2.0 step S9 done (UI)
+
+- Offhand slot (1.9 and later), Ender Chest inner tab, era label and a New split button (1.7 or
+  1.8-1.12). A save replaces offhand and chest only when the tab holds them, and the
+  confirmation says which world chest items are removed or replaced.
+- Review approved after fixes (reviews/2026-12-21-v1.2.0-s9-aef5ed5.md). A test hang (window
+  made on a non-STA thread) is fixed and run-tests.ps1 now ends hung tests. Full suite passed
+  (637 tests).
+- Open: closed tabs are not disposed; check the new layout in the human test.
+- Next: S10 (diagnostics).

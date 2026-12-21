@@ -113,6 +113,16 @@ namespace INVedit {
         /// <summary>
         ///   Looks up a localized resource of type System.Drawing.Bitmap.
         /// </summary>
+        internal static System.Drawing.Bitmap offhand {
+            get {
+                object obj = ResourceManager.GetObject("offhand", resourceCulture);
+                return ((System.Drawing.Bitmap)(obj));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type System.Drawing.Bitmap.
+        /// </summary>
         internal static System.Drawing.Bitmap pants {
             get {
                 object obj = ResourceManager.GetObject("pants", resourceCulture);

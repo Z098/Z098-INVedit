@@ -38,7 +38,9 @@ namespace INVedit
 		{
             System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(MainForm));
             this.toolStrip = new System.Windows.Forms.ToolStrip();
-            this.btnNew = new System.Windows.Forms.ToolStripButton();
+            this.btnNew = new System.Windows.Forms.ToolStripSplitButton();
+            this.menuNew17 = new System.Windows.Forms.ToolStripMenuItem();
+            this.menuNew18 = new System.Windows.Forms.ToolStripMenuItem();
             this.btnOpen = new System.Windows.Forms.ToolStripSplitButton();
             this.btnSave = new System.Windows.Forms.ToolStripSplitButton();
             this.btnAbout = new System.Windows.Forms.ToolStripButton();
@@ -92,9 +94,24 @@ namespace INVedit
             this.btnNew.Image = ((System.Drawing.Image)(resources.GetObject("btnNew.Image")));
             this.btnNew.ImageTransparentColor = System.Drawing.Color.Magenta;
             this.btnNew.Name = "btnNew";
-            this.btnNew.Size = new System.Drawing.Size(23, 22);
+            this.btnNew.Size = new System.Drawing.Size(32, 22);
             this.btnNew.Text = "New";
-            this.btnNew.Click += new System.EventHandler(this.BtnNewClick);
+            this.btnNew.ButtonClick += new System.EventHandler(this.BtnNewClick);
+            this.btnNew.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] {
+            this.menuNew17,
+            this.menuNew18});
+            // 
+            // menuNew17
+            // 
+            this.menuNew17.Name = "menuNew17";
+            this.menuNew17.Text = "New inventory for Minecraft 1.7";
+            this.menuNew17.Click += new System.EventHandler(this.BtnNewClick);
+            // 
+            // menuNew18
+            // 
+            this.menuNew18.Name = "menuNew18";
+            this.menuNew18.Text = "New inventory for Minecraft 1.8 to 1.12";
+            this.menuNew18.Click += new System.EventHandler(this.BtnNew18Click);
             // 
             // btnOpen
             // 
@@ -247,7 +264,7 @@ namespace INVedit
             this.tabControl.Location = new System.Drawing.Point(5, 29);
             this.tabControl.Name = "tabControl";
             this.tabControl.SelectedIndex = 0;
-            this.tabControl.Size = new System.Drawing.Size(481, 323);
+            this.tabControl.Size = new System.Drawing.Size(481, 347);
             this.tabControl.TabIndex = 1;
             this.tabControl.Selected += new System.Windows.Forms.TabControlEventHandler(this.TabControlSelected);
             this.tabControl.DragOver += new System.Windows.Forms.DragEventHandler(this.TabControlDragOver);
@@ -260,7 +277,7 @@ namespace INVedit
             this.boxItems.Location = new System.Drawing.Point(518, 51);
             this.boxItems.MultiSelect = false;
             this.boxItems.Name = "boxItems";
-            this.boxItems.Size = new System.Drawing.Size(166, 301);
+            this.boxItems.Size = new System.Drawing.Size(166, 325);
             this.boxItems.TabIndex = 3;
             this.boxItems.TileSize = new System.Drawing.Size(140, 19);
             this.boxItems.UseCompatibleStateImageBehavior = false;
@@ -297,7 +314,7 @@ namespace INVedit
             // 
             this.AllowDrop = true;
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.None;
-            this.ClientSize = new System.Drawing.Size(688, 356);
+            this.ClientSize = new System.Drawing.Size(688, 380);
             this.Controls.Add(this.boxSearch);
             this.Controls.Add(this.toolStrip);
             this.Controls.Add(this.tabControl);
@@ -335,6 +352,8 @@ namespace INVedit
 		private System.Windows.Forms.ToolStripSplitButton btnSave;
 		private System.Windows.Forms.ToolStrip toolStrip;
 		private System.Windows.Forms.ToolStripSplitButton btnOpen;
-		private System.Windows.Forms.ToolStripButton btnNew;
+		private System.Windows.Forms.ToolStripSplitButton btnNew;
+		private System.Windows.Forms.ToolStripMenuItem menuNew17;
+		private System.Windows.Forms.ToolStripMenuItem menuNew18;
 	}
 }

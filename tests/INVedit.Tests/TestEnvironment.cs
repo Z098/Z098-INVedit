@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Runtime.CompilerServices;
+using System.Windows.Forms;
 
 namespace System.Runtime.CompilerServices
 {
@@ -32,6 +33,9 @@ namespace INVedit.Tests
 		{
 			Root = Path.Combine(Path.GetTempPath(), "invedit-testenv-" + Guid.NewGuid().ToString("N"));
 			Directory.CreateDirectory(Root);
+			// An exception in a window procedure must fail its test: the default is a modal
+			// dialog, which hangs the run. The false makes it apply to every thread.
+			Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException, false);
 			Settings.FilePath = Path.Combine(Root, "appdata", "settings.ini");
 			Settings.Current = new Settings();
 			Logger.LogDirectory = Path.Combine(Root, "logs");

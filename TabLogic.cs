@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
 using INVedit.Formats;
@@ -89,6 +90,32 @@ namespace INVedit
             return result;
         }
 
+        /// <summary>Adds an empty tab of a version and selects it.</summary>
+        /// <param name="tabs">The tab control.</param>
+        /// <param name="adapter">How the new tab's items are stored.</param>
+        /// <param name="added">Called with the page before it is added.</param>
+        public static Page NewTab(TabControl tabs, IEraAdapter adapter,
+            Action<Page> added = null)
+        {
+            var page = new Page();
+            page.Adapter = adapter;
+            page.Text = "unnamed.inv";
+            if (added != null) added(page);
+            tabs.TabPages.Add(page);
+            tabs.SelectedTab = page;
+            return page;
+        }
+
+        /// <summary>The tab whose header is at a point of a tab control, or null.</summary>
+        /// <param name="tabs">The tab control.</param>
+        /// <param name="point">The point in its client coordinates.</param>
+        public static TabPage TabAt(TabControl tabs, Point point)
+        {
+            for (int i = 0; i < tabs.TabPages.Count; ++i)
+                if (tabs.GetTabRect(i).Contains(point)) return tabs.TabPages[i];
+            return null;
+        }
+
         /// <summary>Opens a file in a new tab. No tab is added unless the whole file was read.
         /// </summary>
         /// <param name="tabs">The tab control.</param>
@@ -132,6 +159,26 @@ namespace INVedit
             return file.Status == OpenStatus.NeedsPlayer ? choose(file.PlayerFiles) : path;
         }
 
+        /// <summary>What the confirmation of a "save to world" adds about the offhand and
+        /// Ender Chest. The slots are collected first and the target is read, not changed.
+        /// </summary>
+        /// <param name="page">The tab.</param>
+        /// <param name="target">The file that would be written.</param>
+        public static string ReplaceNote(Page page, string target)
+        {
+            page.CollectItems();
+            IList<int> lost = null;
+            try
+            {
+                WorldFile file = WorldFile.Open(target);
+                if (file.Status == OpenStatus.Opened)
+                    lost = page.inventory.EnderLosses(file.Player);
+            }
+            catch (Exception ex) { Logger.Error("Could not check the target's chest.", ex); }
+            return SaveLogic.ReplacesText(
+                page.inventory.HoldsOffhand, page.inventory.HoldsEnder, lost);
+        }
+
         /// <summary>Saves a tab. Only a successful save changes which file the tab belongs to.
         /// </summary>
         /// <param name="page">The tab.</param>
@@ -147,7 +194,7 @@ namespace INVedit
                     Status = SaveStatus.RefusedChanged,
                     Message = "Nothing was saved: reload this tab first."
                 };
-            Page.Collect(page.inventory, page.slots);
+            page.CollectItems();
             SaveResult result = (writer ?? new SafeWriter()).Save(
                 full, page.inventory, page.Adapter, page.source);
             if (result.Status != SaveStatus.Saved) return result;
@@ -171,6 +218,8 @@ namespace INVedit
             }
             // The file is written, so the tab's items can now be changed to match it.
             if (result.Converted > 0) page.inventory.FixStringIds();
+            // Accept read the offhand and Ender Chest again; show what the file holds.
+            page.RefillItems();
             page.file = full;
             page.Text = TabName(full);
             page.changed = false;

@@ -45,7 +45,10 @@ try {
 
     Write-Log '--- dotnet test tests/INVedit.Tests'
     $global:LASTEXITCODE = $null
-    $out = & dotnet test tests/INVedit.Tests -c $Configuration --no-build --nologo 2>&1 | ForEach-Object { "$_" }
+    # A hung test (for example behind a dialog) ends the run instead of blocking it.
+    $out = & dotnet test tests/INVedit.Tests -c $Configuration --no-build --nologo `
+        --blame-hang-timeout 3m --blame-hang-dump-type none --results-directory $logDir 2>&1 |
+        ForEach-Object { "$_" }
     $code = $LASTEXITCODE
     $out | ForEach-Object { Write-Host $_; Add-Content -LiteralPath $log -Value $_ -Encoding UTF8 }
     if ($null -eq $code -or $code -ne 0) { Stop-Run "dotnet test failed (exit $code); see $log" }
