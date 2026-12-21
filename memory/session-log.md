@@ -396,3 +396,15 @@
 - Warning: dev builds must not be used on real 1.8 or later worlds until S7.
 - S7 exit criteria from the review added to memory/v1.2.0-plan.md.
 - Next: S5 (PlayerInventory).
+
+## 2026-12-21 - v1.2.0 step S5 done (PlayerInventory)
+
+- Added `Model/PlayerInventory.cs` and `Model/SlotKey.cs`; `Inventory.cs` removed. A save
+  now changes only the slots that differ and keeps unknown slots, Count 0 entries, offhand
+  and Ender Chest (bug 5 fixed). A changed slot keeps one entry (repeated ones removed).
+- MainForm.cs line wrapping committed separately as a format-only commit.
+- Review: blocked first (repeated slots brought deleted items back), fixes approved
+  (reviews/2026-12-21-v1.2.0-s5-1e8f0f2.md). Full suite passed (550 tests).
+- Notes for S6/S7/S9 are in the review record (era check, failed-load tab, baseline,
+  .inv EnderItems on overwrite). Dev builds still not for real 1.8+ worlds.
+- Next: S6 (opening and SafeWriter).

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Windows.Forms;
 using System.Drawing;
 using System.Resources;
+using INVedit.Model;
 
 namespace INVedit
 {
@@ -21,6 +22,9 @@ namespace INVedit
 		public bool world = false;
 		public bool changed = false;
 		public Dictionary<byte, ItemSlot> slots = new Dictionary<byte, ItemSlot>();
+		/// <summary>The tab's items, with what its file holds that the slots do not show.
+		/// </summary>
+		internal PlayerInventory inventory = new PlayerInventory();
 		
 		public event Action<ItemSlot> Changed;
 		
@@ -36,12 +40,15 @@ namespace INVedit
 				boots = (Image)resources.GetObject("boots");
 			}
 			
-			boxInventory = new GroupBox(){ Text = "Inventory", Location = new Point(6, 6), Size = new Size(461, 285) };
+			boxInventory = new GroupBox(){ Text = "Inventory", Location = new Point(6, 6),
+			                             Size = new Size(461, 285) };
 			Controls.Add(boxInventory);
-			boxInventory.Controls.Add(new Label(){ Location = new Point(287, 19), Size = new Size(54, 20),
-			                          	Text = "Damage:", TextAlign = ContentAlignment.MiddleRight });
-			boxInventory.Controls.Add(new Label(){ Location = new Point(287, 44), Size = new Size(54, 20),
-			                          	Text = "Count:", TextAlign = ContentAlignment.MiddleRight });
+			boxInventory.Controls.Add(new Label(){
+			Location = new Point(287, 19), Size = new Size(54, 20),
+			Text = "Damage:", TextAlign = ContentAlignment.MiddleRight });
+			boxInventory.Controls.Add(new Label(){
+			Location = new Point(287, 44), Size = new Size(54, 20),
+			Text = "Count:", TextAlign = ContentAlignment.MiddleRight });
 			boxDamage = new NumericUpDown();
 			boxDamage.Location = new Point(344, 21);
 			boxDamage.Size = new Size(57, 20);
@@ -90,6 +97,25 @@ namespace INVedit
 			UiScaler.ApplyContent(this);
 		}
 
+		/// <summary>Puts a model's items into the slots and redraws them.</summary>
+		internal static void Fill(PlayerInventory model, IDictionary<byte, ItemSlot> slots)
+		{
+			foreach (KeyValuePair<byte, ItemSlot> pair in slots) {
+				SlotKey key;
+				if (SlotKey.TryFromInventory(pair.Key, out key)) pair.Value.Item = model[key];
+				pair.Value.Refresh();
+			}
+		}
+		
+		/// <summary>Takes the slots' items into a model, before it is written.</summary>
+		internal static void Collect(PlayerInventory model, IDictionary<byte, ItemSlot> slots)
+		{
+			foreach (KeyValuePair<byte, ItemSlot> pair in slots) {
+				SlotKey key;
+				if (SlotKey.TryFromInventory(pair.Key, out key)) model[key] = pair.Value.Item;
+			}
+		}
+		
 		void CreateSlot(byte slot, int x, int y, Image def = null)
 		{
 			ItemSlot itemSlot = new ItemSlot(slot){

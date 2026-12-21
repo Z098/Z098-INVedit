@@ -712,7 +712,8 @@ namespace INVedit.Tests
 			NbtTag player = NbtTag.CreateCompound(
 				"A", 1, "Inventory", NbtTag.CreateList(NbtTagType.Compound), "Z", 2);
 			string[] before = Keys(player);
-			Inventory.Save(player, new System.Collections.Generic.Dictionary<byte, ItemSlot>());
+			InventoryHarness.Save(
+				player, new System.Collections.Generic.Dictionary<byte, ItemSlot>());
 			Assert.Equal(before, Keys(player));
 			Assert.True(player.Contains("Inventory"));
 		}

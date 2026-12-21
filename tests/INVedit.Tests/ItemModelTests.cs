@@ -313,7 +313,8 @@ namespace INVedit.Tests
                     "id", "276", "Count", (byte)1, "Slot", (byte)0))
             };
             NbtTag player = NbtTag.CreateCompound("DataVersion", 1343);
-            Assert.Equal(0, Inventory.Save(player, new Dictionary<byte, ItemSlot> { { 0, slot } }));
+            var slots = new Dictionary<byte, ItemSlot> { { 0, slot } };
+            Assert.Equal(0, InventoryHarness.Save(player, slots));
             Assert.Equal(NbtTagType.String, player["Inventory"][0]["id"].Type);
         }
 
@@ -550,13 +551,13 @@ namespace INVedit.Tests
                     "id", "276", "Count", (byte)1, "Slot", (byte)0));
             NbtTag player = NbtTag.CreateCompound("XpSeed", 0, "Inventory", list);
             var slots = new Dictionary<byte, ItemSlot> { { 0, new ItemSlot(0) } };
-            Inventory.Load(player["Inventory"], slots);
+            InventoryHarness.Load(player, slots);
             if (!loadedFromList)
                 slots[0].Item = new Item(NbtTag.CreateCompound(
                     "id", "276", "Count", (byte)1, "Slot", (byte)0));
             else Assert.Equal(FormatEra.B, slots[0].Item.Era);
             // An era A item placed in an empty 1.8 list is not converted by the file rule.
-            Assert.Equal(0, Inventory.Save(player, slots));
+            Assert.Equal(0, InventoryHarness.Save(player, slots));
             Assert.Equal(NbtTagType.String, player["Inventory"][0]["id"].Type);
         }
 
@@ -569,8 +570,8 @@ namespace INVedit.Tests
             {
                 { 0, new ItemSlot(0) { Item = item } }
             };
-            Assert.Equal(0, Inventory.Save(NbtTag.CreateCompound(), slots));
-            Inventory.FixStringIds(slots);
+            Assert.Equal(0, InventoryHarness.Save(NbtTag.CreateCompound(), slots));
+            InventoryHarness.FixStringIds(slots);
             Assert.Equal(NbtTagType.String, item.tag["id"].Type);
         }
 

@@ -8,6 +8,7 @@ using System.Net;
 using System.ComponentModel;
 using System.Diagnostics;
 
+using INVedit.Model;
 using Minecraft.NBT;
 
 namespace INVedit
@@ -193,7 +194,10 @@ namespace INVedit
                 if (tag.Type == NbtTagType.Compound && tag.Contains("Inventory"))
                     tag = tag["Inventory"];
                 if (tag.Name != "Inventory") { throw new Exception("Can't find Inventory tag."); }
-                Inventory.Load(tag, page.slots);
+                // Read completely before the tab changes; tag is the list, its parent the player.
+                PlayerInventory model = PlayerInventory.Load(tag.Parent);
+                page.inventory = model;
+                Page.Fill(model, page.slots);
             }
             catch (Exception ex) { Diagnostics.ShowError("Could not complete the operation.", ex); }
         }
@@ -240,7 +244,12 @@ namespace INVedit
                     tag = tag["Player"];
                 if (tag.Type != NbtTagType.Compound || !tag.Contains("Inventory"))
                     throw new Exception("Can't find Inventory tag.");
-                int converted = Inventory.Save(tag, page.slots);
+                // A new or different .inv gets the tab's whole list; a world keeps its own
+                // hidden entries.
+                bool replaceFile = !info.Exists
+                    || page.file != target && SaveLogic.IsInvFile(target);
+                Page.Collect(page.inventory, page.slots);
+                int converted = page.inventory.WriteTo(tag, replaceFile);
                 if (info.Exists && info.Extension.ToLower() == ".dat")
                 {
                     // A new timestamped backup must exist before the world is overwritten.
@@ -255,6 +264,7 @@ namespace INVedit
                     }
                 }
                 root.Save(target);
+                page.inventory.Accept(tag);
                 page.file = target;
                 if (info.Name == "level.dat") { page.Text = info.Directory.Name; }
                 else { page.Text = info.Name; }
@@ -264,7 +274,7 @@ namespace INVedit
                 if (converted > 0)
                 {
                     // The file is written, so the tab's items can now be changed to match it.
-                    Inventory.FixStringIds(page.slots);
+                    page.inventory.FixStringIds();
                     string notice = SaveLogic.ConvertedIdsText(converted);
                     Logger.Info(notice);
                     MessageBox.Show(this, notice, "Item ids converted",

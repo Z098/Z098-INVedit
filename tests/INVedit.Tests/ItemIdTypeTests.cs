@@ -22,7 +22,7 @@ namespace INVedit.Tests
 			return new ItemSlot(number) { Item = new Item(tag) };
 		}
 
-		/// <summary>Wraps slots in the dictionary that Inventory.Save takes.</summary>
+		/// <summary>Wraps slots in the dictionary that InventoryHarness.Save takes.</summary>
 		static Dictionary<byte, ItemSlot> Slots(params ItemSlot[] slots)
 		{
 			return slots.Select((s, i) => new { s, i }).ToDictionary(p => (byte)p.i, p => p.s);
@@ -77,7 +77,7 @@ namespace INVedit.Tests
 				Slot(4, "-5"), Slot(5, " 7"), Slot(6, "99999"));
 			NbtTag player = NbtTag.CreateCompound();
 
-			Assert.Equal(2, Inventory.Save(player, slots));
+			Assert.Equal(2, InventoryHarness.Save(player, slots));
 
 			NbtTag list = player["Inventory"];
 			Assert.Equal(NbtTagType.Short, list[0]["id"].Type);
@@ -98,13 +98,13 @@ namespace INVedit.Tests
 			Dictionary<byte, ItemSlot> slots = Slots(Slot(0, "276"));
 			NbtTag player = NbtTag.CreateCompound();
 
-			Assert.Equal(1, Inventory.Save(player, slots));
+			Assert.Equal(1, InventoryHarness.Save(player, slots));
 			Assert.Equal(NbtTagType.String, slots[0].Item.tag["id"].Type);
-			Assert.Equal(1, Inventory.Save(player, slots));
+			Assert.Equal(1, InventoryHarness.Save(player, slots));
 
-			Inventory.FixStringIds(slots);
+			InventoryHarness.FixStringIds(slots);
 			Assert.Equal(NbtTagType.Short, slots[0].Item.tag["id"].Type);
-			Assert.Equal(0, Inventory.Save(player, slots));
+			Assert.Equal(0, InventoryHarness.Save(player, slots));
 		}
 
 		/// <summary>A file written by 1.1.0 is repaired through a real write and read.</summary>
@@ -124,8 +124,8 @@ namespace INVedit.Tests
 
 				NbtTag root = NbtTag.Load(path);
 				Dictionary<byte, ItemSlot> slots = Slots(new ItemSlot(0));
-				Inventory.Load(root["Inventory"], slots);
-				Assert.Equal(1, Inventory.Save(root, slots));
+				InventoryHarness.Load(root, slots);
+				Assert.Equal(1, InventoryHarness.Save(root, slots));
 				root.Save(path);
 
 				NbtTag id = NbtTag.Load(path)["Inventory"][0]["id"];
