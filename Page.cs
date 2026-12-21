@@ -49,6 +49,15 @@ namespace INVedit
 		/// <summary>How the tab's items are stored; a new tab is 1.7.</summary>
 		IEraAdapter adapter = EraAAdapter.Instance;
 
+		/// <summary>The tab's format for the diagnostics report; no file name.</summary>
+		internal string EraSummary
+		{
+			get {
+				return "era " + adapter.Era + " (" + adapter.VersionName + "), DataVersion "
+					+ (source?.Detection.DataVersion?.ToString() ?? "none");
+			}
+		}
+
 		/// <summary>True after a save whose file could not be read again.</summary>
 		internal bool NeedsReload { get; set; }
 

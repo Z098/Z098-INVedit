@@ -149,8 +149,11 @@ namespace INVedit.Saves
             // Time first: a change during the read then shows up as a changed file.
             DateTime time = File.GetLastWriteTimeUtc(full);
             WorldFile file = FromBytes(full, File.ReadAllBytes(full), time);
-            Logger.Info("Opened a file: " + file.Status + ", " + file.Detection.Status + ", "
-                + file.Detection.Reason);
+            Logger.Info("Opened a file: " + file.Status + ", " + file.Detection.Status
+                + ", era " + file.Era + ", " + file.Detection.Reason);
+            // The messages are fixed texts with versions, never a path or file contents.
+            if (file.Status == OpenStatus.Refused)
+                Logger.Warn("Refused to open a file: " + file.Message);
             return file;
         }
 

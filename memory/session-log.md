@@ -451,3 +451,12 @@
   (637 tests).
 - Open: closed tabs are not disposed; check the new layout in the human test.
 - Next: S10 (diagnostics).
+
+## 2026-12-21 - v1.2.0 step S10 done (diagnostics)
+
+- `--inspect <file>` prints a scrubbed era report (exit 0 editable, 1 unreadable, 2 refused);
+  self-test checks the id map and detection; open and save steps are logged; the diagnostics
+  report lists the open tabs.
+- Review approved (reviews/2026-12-21-v1.2.0-s10-986b150.md, minor findings only). Full suite
+  passed (646 tests).
+- Next: S11 (release preparation).

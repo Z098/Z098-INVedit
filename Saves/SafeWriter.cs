@@ -124,6 +124,8 @@ namespace INVedit.Saves
             if (items == null)
                 throw new ArgumentNullException(nameof(items));
             var result = new SaveResult();
+            Logger.Info("Save: started, tab era " + era + ", "
+                + (SaveLogic.IsInvFile(target) ? ".inv" : ".dat") + " target.");
             var locks = new List<FileStream>();
             try
             {
@@ -175,6 +177,8 @@ namespace INVedit.Saves
                 return;
             }
 
+            Logger.Info("Save: world locks held: " + locks.Count + ".");
+
             byte[] original = null;
             WorldFile current = null;
             NbtDocument document;
@@ -189,6 +193,8 @@ namespace INVedit.Saves
                         + "changed since it was opened. Reload it and edit it again.");
                     return;
                 }
+                Logger.Info(isOpened ? "Save: the file is unchanged since it was opened."
+                    : "Save: no baseline for this target.");
                 current = WorldFile.FromBytes(target, original, time);
                 if (current.Status != OpenStatus.Opened)
                 {
@@ -256,16 +262,21 @@ namespace INVedit.Saves
                 return;
             }
 
+            Logger.Info("Save: the new contents passed the format check.");
+
             // An overwritten .inv is backed up too: it may not be the opened one.
             if (exists)
+            {
                 result.BackupPath = BackupLogic.Create(target);
+                Logger.Info("Save: backup made: " + Logger.Scrub(result.BackupPath));
+            }
             if (!Replace(target, data, original, result))
                 return;
 
             result.Status = SaveStatus.Saved;
             result.Warning = OlderTargetWarning(opened, isOpened, current, isInv);
             result.File = WorldFile.FromBytes(target, data, File.GetLastWriteTimeUtc(target));
-            Logger.Info("Saved a file; backup: " + (result.BackupPath ?? "none"));
+            Logger.Info("Saved a file.");
         }
 
         /// <summary>Records in a .inv which version its items are of. What the file said
@@ -307,6 +318,7 @@ namespace INVedit.Saves
                     stream.Write(data, 0, data.Length);
                     stream.Flush(true);
                 }
+                Logger.Info("Save: temporary file written.");
                 TempWritten?.Invoke(temp);
                 if (!File.ReadAllBytes(temp).SequenceEqual(data))
                 {
@@ -314,6 +326,7 @@ namespace INVedit.Saves
                         + "read back as written." + BackupNote(result));
                     return false;
                 }
+                Logger.Info("Save: temporary file verified.");
                 BeforeReplace?.Invoke(target);
                 if (original == null)
                     File.Move(temp, target); // fails if a file has appeared meanwhile
@@ -335,6 +348,8 @@ namespace INVedit.Saves
                         File.Move(temp, target);
                     }
                 }
+                Logger.Info(original == null ? "Save: new file moved into place."
+                    : "Save: target replaced.");
                 return true;
             }
             finally

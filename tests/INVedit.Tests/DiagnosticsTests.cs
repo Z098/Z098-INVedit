@@ -300,6 +300,8 @@ namespace INVedit.Tests
 			Assert.True(ok, text);
 			Assert.Contains("selftest ok: logger can write", text);
 			Assert.Contains("selftest ok: data files load", text);
+			Assert.Contains("selftest ok: id map loads", text);
+			Assert.Contains("selftest ok: format detection", text);
 			Assert.Contains("selftest ok: NBT round trip", text);
 			Assert.Contains("selftest PASSED", text);
 			Assert.DoesNotContain("FAILED", text);

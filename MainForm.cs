@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Linq;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
@@ -584,7 +585,8 @@ namespace INVedit
         {
             try
             {
-                Clipboard.SetText(Diagnostics.BuildReport());
+                Clipboard.SetText(Diagnostics.BuildReport(
+                    tabControl.TabPages.Cast<Page>().Select(page => page.EraSummary)));
                 MessageBox.Show(
                     "Diagnostics report copied to the clipboard.\nLog file: "
                         + Logger.CurrentLogPath,
