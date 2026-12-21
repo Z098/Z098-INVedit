@@ -370,3 +370,11 @@
 - Step S1 (NBT helpers) reviewed. 358 tests and 112 release self-tests passed.
   Committed as de7c92e.
 - Next: S2 (era detection) started.
+
+## 2026-12-21 - v1.2.0 step S2 done (era detection)
+
+- Added format era detection (`Formats/`), synthetic NBT builders and tests.
+- Review: blocked first, fixes approved (reviews/2026-12-21-v1.2.0-s2-bb5d3ec.md). 431 tests
+  and 112 release self-tests passed; the fixture theory ran on all 6 private worlds.
+- Carried forward: S4 must read a missing `Damage` as 0; S6 rules are in the plan.
+- Next: S3 (legacy id map).
