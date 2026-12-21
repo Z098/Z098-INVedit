@@ -5,6 +5,7 @@ using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.Windows.Forms;
 using System.Collections.Generic;
+using INVedit.Formats;
 
 namespace INVedit
 {
@@ -26,6 +27,22 @@ namespace INVedit
         /// <summary>The item that the drag source gets back after a move (a swap or a
         /// rest).</summary>
         protected static Item other = null;
+        /// <summary>The slot the current drag started in, or null (a drag from the item
+        /// list).</summary>
+        static ItemSlot dragSource;
+        /// <summary>Tells the user why a drop was refused. Replaced by tests.</summary>
+        internal static Action<Control, string> ShowRefusal = ShowRefusalDialog;
+        /// <summary>The slot's tooltip.</summary>
+        readonly ToolTip toolTip = new ToolTip();
+
+        /// <summary>The data last dragged over the slot, so that it is prepared once.
+        /// </summary>
+        object hoverData;
+        /// <summary>What <see cref="hoverData"/> becomes here; null when refused.</summary>
+        Item hoverItem;
+
+        /// <summary>The adapter of the tab the slot is in.</summary>
+        internal IEraAdapter Adapter { get; set; } = EraAAdapter.Instance;
 
         /// <summary>Raised for all slots when a drag starts.</summary>
         protected static event Action DragBegin = delegate { };
@@ -78,6 +95,7 @@ namespace INVedit
         {
             if (disposing)
             {
+                toolTip.Dispose();
                 font1.Dispose();
                 if (countFont != null) countFont.Dispose();
             }
@@ -96,23 +114,70 @@ namespace INVedit
                 case MouseButtons.Left:
                     Checked = true;
                     DragBegin();
-                    other = Item;
+                    BeginDrag();
                     DragDropEffects final = DoDragDrop(Item,
                         DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link);
                     DragEnd();
-                    if (final == DragDropEffects.Move) { Item = other; Changed(false); }
+                    EndDrag(final);
                     Checked = false;
                     break;
                 case MouseButtons.Right:
-                    // if ItemSlot contains item, set amount to max/damage to zero
-                    Item.Count = Item.Stack;
-                    if (!Item.Alternative) Item.Damage = 0;
-                    // todo: update Damage, Count
+                    FillAndRepair();
                     break;
                 default:
                     break;
             }
             Refresh();
+        }
+
+        /// <summary>Remembers this slot as the source of a drag.</summary>
+        internal void BeginDrag()
+        {
+            dragSource = this;
+            other = Item;
+        }
+
+        /// <summary>Takes back what the drop left for this slot.</summary>
+        /// <param name="final">The effect the target chose; None moves nothing.</param>
+        internal void EndDrag(DragDropEffects final)
+        {
+            dragSource = null;
+            if (final == DragDropEffects.Move) { Item = other; Changed(false); }
+            // A split already reduced this slot's item.
+            else if (final == DragDropEffects.Link) Changed(false);
+        }
+
+        /// <summary>
+        /// Fills a listed item to its stack size and repairs a tool. Items without durability
+        /// keep their damage (it is a variant, color or map number), and nothing is changed
+        /// on unlisted items, whose limits are not known.
+        /// </summary>
+        internal void FillAndRepair()
+        {
+            if (Item == null || !Item.Known) return;
+            byte count = Item.Count;
+            short damage = Item.Damage;
+            Item.Count = Item.Stack;
+            if (Item.MaxDamage > 0 && !Item.Alternative) Item.Damage = 0;
+            if (count != Item.Count || damage != Item.Damage) Changed(false);
+        }
+
+        /// <summary>Shows the item's name and id when the mouse comes over the slot.</summary>
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            base.OnMouseEnter(e);
+            toolTip.SetToolTip(this, DragLogic.ToolTipText(Item));
+        }
+
+        /// <summary>Shows a refusal once the drag is over.</summary>
+        static void ShowRefusalDialog(Control slot, string problem)
+        {
+            Form owner = slot.FindForm();
+            DeferLogic.AfterClose(owner, null, delegate
+            {
+                MessageBox.Show(owner, problem, "Cannot place this item",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+            });
         }
 
         /// <summary>Redraws once the slot loses the focus.</summary>
@@ -132,63 +197,81 @@ namespace INVedit
             Refresh();
         }
 
-        /// <summary>Chooses between move, copy, split and refuse for a dragged item.</summary>
+        /// <summary>Chooses between move, copy, split and refuse for a dragged item.
+        /// </summary>
         protected override void OnDragOver(DragEventArgs e)
         {
-            if (e.Data.GetDataPresent(typeof(Item)))
+            e.Effect = DragDropEffects.None;
+            object data = DragLogic.Payload(e.Data);
+            if (data == null || data == Item) return;
+            bool movable = (e.AllowedEffect & DragDropEffects.Move) == DragDropEffects.Move;
+            if (data != hoverData)
             {
-                Item item = (Item)e.Data.GetData(typeof(Item));
-                if (Item != item)
-                {
-                    if ((e.AllowedEffect & DragDropEffects.Move) == DragDropEffects.Move)
-                    {
-                        if ((Control.ModifierKeys & Keys.Control) == Keys.Control)
-                            e.Effect = DragDropEffects.Copy;
-                        else if ((Control.ModifierKeys & Keys.Alt) == Keys.Alt && item.Count > 1)
-                        {
-                            if (Item != null)
-                            {
-                                if (Item.ID == item.ID && Item.Count <= item.Stack)
-                                    e.Effect = DragDropEffects.Link;
-                                else e.Effect = DragDropEffects.None;
-                            }
-                            else e.Effect = DragDropEffects.Link;
-                        }
-                        else if (Item != null && Item.ID == item.ID &&
-                                 Item.Damage == item.Damage && Item.Count >= Item.Stack)
-                        {
-                            e.Effect = DragDropEffects.None;
-                        }
-                        else e.Effect = DragDropEffects.Move;
-                    }
-                    else e.Effect = DragDropEffects.Copy;
-                }
-                else e.Effect = DragDropEffects.None;
+                string unused;
+                DragLogic.TryPrepare(data, Adapter, Slot, out hoverItem, out unused);
+                hoverData = data;
             }
-            else e.Effect = DragDropEffects.None;
+            Item item = hoverItem;
+            // A refused item is still accepted here, so that the drop can say why.
+            if (item == null)
+                e.Effect = movable ? DragDropEffects.Move : DragDropEffects.Copy;
+            else if (!movable)
+                e.Effect = DragDropEffects.Copy;
+            else if ((Control.ModifierKeys & Keys.Control) == Keys.Control)
+                e.Effect = DragDropEffects.Copy;
+            else if ((Control.ModifierKeys & Keys.Alt) == Keys.Alt && item.Count > 1)
+            {
+                if (Item == null || Item.ID == item.ID && Item.Count <= item.Stack)
+                    e.Effect = DragDropEffects.Link;
+            }
+            else if (Item == null || Item.ID != item.ID || Item.Damage != item.Damage
+                     || Item.Count < Item.Stack)
+                e.Effect = DragDropEffects.Move;
         }
 
-        /// <summary>Places, merges or splits the dragged item.</summary>
+        /// <summary>Forgets what was prepared for the hovering data.</summary>
+        protected override void OnDragLeave(EventArgs e)
+        {
+            hoverData = null;
+            base.OnDragLeave(e);
+        }
+
+        /// <summary>Places, merges or splits the dragged item. A refusal moves nothing.
+        /// </summary>
         protected override void OnDragDrop(DragEventArgs e)
         {
+            hoverData = null;
             OnDragOver(e);
+            hoverData = null;
             if (e.Effect == DragDropEffects.None) return;
-            Item item = (Item)e.Data.GetData(typeof(Item));
+            object data = DragLogic.Payload(e.Data);
+            // The source's own object, which a split or merge leaves a rest in.
+            Item dragged = data as Item;
+            ItemSlot source = dragged == null ? null : dragSource;
+            Item item;
+            string problem;
+            if (!DragLogic.TryPrepare(data, Adapter, Slot, out item, out problem))
+            {
+                Refuse(e, problem);
+                return;
+            }
             if (e.Effect == DragDropEffects.Link)
             {
+                byte moved;
                 if (Item == null)
                 {
                     Item = item.Clone();
                     Item.Slot = Slot;
                     Item.Count -= (byte)(item.Count / 2);
-                    item.Count -= Item.Count;
+                    moved = Item.Count;
                 }
                 else
                 {
                     byte count = Item.Count;
                     Item.Count = Math.Min((byte)(count + item.Count / 2), (byte)64);
-                    item.Count -= (byte)(Item.Count - count);
+                    moved = (byte)(Item.Count - count);
                 }
+                if (dragged != null) dragged.Count -= moved;
             }
             else if (e.Effect == DragDropEffects.Move && Item != null && item.ID == Item.ID &&
                      Item.Damage == item.Damage)
@@ -198,24 +281,43 @@ namespace INVedit
                 Item = Item.Clone();
                 Item.Slot = Slot;
                 Item.Count = count;
-                if (over > 0) other.Count = over;
-                else other = null;
+                if (source != null)
+                {
+                    if (over > 0) other.Count = over;
+                    else other = null;
+                }
             }
             else
             {
-                other = Item; Item = item;
-                if (e.Effect == DragDropEffects.Copy)
+                if (e.Effect == DragDropEffects.Move && source != null)
                 {
-                    Item = Item.Clone();
-                    Item.Slot = Slot;
+                    // The swapped item goes back, so it has to fit the source's version too.
+                    Item back = null;
+                    if (Item != null && !DragLogic.TryPrepare(
+                            Item, source.Adapter, source.Slot, out back, out problem))
+                    {
+                        Refuse(e, problem);
+                        return;
+                    }
+                    other = back;
                 }
-                else Item.Slot = Slot;
+                Item = e.Effect == DragDropEffects.Copy ? item.Clone() : item;
+                Item.Slot = Slot;
             }
             LostFocus -= OnLostFocus;
             LostFocus += OnLostFocus;
             try { Changed(false); }
             catch (Exception ex) { Diagnostics.ShowError("Could not update the item.", ex); }
+            Refresh();
             Focus();
+        }
+
+        /// <summary>Ends a drop without moving anything and says why.</summary>
+        void Refuse(DragEventArgs e, string problem)
+        {
+            e.Effect = DragDropEffects.None;
+            Logger.Info("A drop was refused: " + problem);
+            ShowRefusal(this, problem);
         }
 
         /// <summary>Changes the count, or with Shift the damage or variant.</summary>
@@ -290,7 +392,7 @@ namespace INVedit
 
             if (!Item.Known)
             {
-                string value = Item.ID.ToString();
+                string value = DragLogic.ShortLabel(Item.ID);
                 Color color1 = Color.Black;
                 Color color2 = Color.White;
                 DrawString3(g, color1, 0, -1, value);

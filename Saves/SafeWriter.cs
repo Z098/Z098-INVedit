@@ -51,6 +51,12 @@ namespace INVedit.Saves
         /// <summary>The number of text item ids written as numbers.</summary>
         public int Converted { get; internal set; }
 
+        /// <summary>The number of items converted for a world of another version.</summary>
+        public int Adapted { get; internal set; }
+
+        /// <summary>The version <see cref="Adapted"/> items were converted for.</summary>
+        public string AdaptedFor { get; internal set; }
+
         /// <summary>The written file with its new baseline, to be kept by the tab. Null when
         /// nothing was saved, and also after a save whose file could not be read again: the tab
         /// then has to reload it.</summary>
@@ -91,6 +97,28 @@ namespace INVedit.Saves
         public SaveResult Save(string target, PlayerInventory items, FormatEra era,
             WorldFile opened = null)
         {
+            return Save(target, items, era, null, opened);
+        }
+
+        /// <summary>As the other overload, for a tab whose version is known: a .inv file then
+        /// records it.</summary>
+        /// <param name="target">The file to write.</param>
+        /// <param name="items">The tab's items.</param>
+        /// <param name="tab">The tab's adapter.</param>
+        /// <param name="opened">The file the tab was opened from or last saved to.</param>
+        /// <returns>The outcome.</returns>
+        public SaveResult Save(string target, PlayerInventory items, IEraAdapter tab,
+            WorldFile opened = null)
+        {
+            if (tab == null)
+                throw new ArgumentNullException(nameof(tab));
+            return Save(target, items, tab.Era, tab, opened);
+        }
+
+        /// <summary>Runs a save and turns errors into a result.</summary>
+        SaveResult Save(string target, PlayerInventory items, FormatEra era, IEraAdapter tab,
+            WorldFile opened)
+        {
             if (target == null)
                 throw new ArgumentNullException(nameof(target));
             if (items == null)
@@ -99,7 +127,7 @@ namespace INVedit.Saves
             var locks = new List<FileStream>();
             try
             {
-                Write(Path.GetFullPath(target), items, era, opened, locks, result);
+                Write(Path.GetFullPath(target), items, era, tab, opened, locks, result);
             }
             catch (Exception ex)
             {
@@ -120,8 +148,8 @@ namespace INVedit.Saves
 
         /// <summary>The steps of a save, in order. Every early return leaves the target as it
         /// was.</summary>
-        void Write(string target, PlayerInventory items, FormatEra era, WorldFile opened,
-            List<FileStream> locks, SaveResult result)
+        void Write(string target, PlayerInventory items, FormatEra era, IEraAdapter tab,
+            WorldFile opened, List<FileStream> locks, SaveResult result)
         {
             bool isInv = SaveLogic.IsInvFile(target);
             bool exists = File.Exists(target);
@@ -191,8 +219,30 @@ namespace INVedit.Saves
                     + "from a version without an offhand slot. Empty the offhand first.");
                 return;
             }
+            // The items know their versions, so no caller can skip this: a world of another
+            // version gets converted copies, or nothing at all.
+            if (!isInv && current != null)
+            {
+                IEraAdapter world = current.Adapter;
+                PlayerInventory adapted;
+                int count;
+                IList<string> problems;
+                if (!items.TryConvert(world, out adapted, out count, out problems))
+                {
+                    Stop(result, SaveStatus.RefusedFormat, "Nothing was saved. These items "
+                        + "cannot be saved to " + world.VersionName + ":\n"
+                        + string.Join("\n", problems));
+                    return;
+                }
+                items = adapted;
+                result.Adapted = count;
+                result.AdaptedFor = world.VersionName;
+            }
             if (isInv)
+            {
                 player[EraDetector.InvMarkerKey] = NbtTag.Create(era.ToString());
+                RecordVersion(player, tab);
+            }
             // A new or different .inv gets the tab's whole list; a world keeps its own
             // hidden entries.
             result.Converted = items.WriteTo(player, isInv && !(exists && isOpened));
@@ -206,7 +256,8 @@ namespace INVedit.Saves
                 return;
             }
 
-            if (exists && !isInv)
+            // An overwritten .inv is backed up too: it may not be the opened one.
+            if (exists)
                 result.BackupPath = BackupLogic.Create(target);
             if (!Replace(target, data, original, result))
                 return;
@@ -215,6 +266,22 @@ namespace INVedit.Saves
             result.Warning = OlderTargetWarning(opened, isOpened, current, isInv);
             result.File = WorldFile.FromBytes(target, data, File.GetLastWriteTimeUtc(target));
             Logger.Info("Saved a file; backup: " + (result.BackupPath ?? "none"));
+        }
+
+        /// <summary>Records in a .inv which version its items are of. What the file said
+        /// before is removed, so that it never describes other items.</summary>
+        /// <param name="root">The .inv root.</param>
+        /// <param name="tab">The tab's adapter, or null when not known.</param>
+        static void RecordVersion(NbtTag root, IEraAdapter tab)
+        {
+            NbtTag tag;
+            if (root.TryGet("DataVersion", out tag)) tag.Remove();
+            if (root.TryGet(WorldFile.InvVersionKey, out tag)) tag.Remove();
+            if (tab == null || tab.Era != FormatEra.B || !tab.IsVersionKnown) return;
+            if (tab.DataVersion != null)
+                root["DataVersion"] = NbtTag.Create((int)tab.DataVersion.Value);
+            else
+                root[WorldFile.InvVersionKey] = NbtTag.Create(WorldFile.Version18);
         }
 
         /// <summary>Writes the bytes beside the target, checks them and moves them into its

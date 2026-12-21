@@ -4,10 +4,13 @@ using System.Collections.Generic;
 using System.Windows.Forms;
 using System.Drawing;
 using System.Resources;
+using INVedit.Formats;
 using INVedit.Model;
+using INVedit.Saves;
 
 namespace INVedit
 {
+	/// <summary>The tab of one open file: its slots and the damage and count boxes.</summary>
 	public class Page : TabPage
 	{
 		static ResourceManager resources;
@@ -17,17 +20,41 @@ namespace INVedit
 		NumericUpDown boxDamage;
 		NumericUpDown boxCount;
 		
+		/// <summary>The slot that the number boxes edit, or null.</summary>
 		public ItemSlot selected = null;
+		/// <summary>The path of the tab's file, or null for a new tab.</summary>
 		public string file = null;
 		public bool world = false;
+		/// <summary>Whether there are unsaved changes.</summary>
 		public bool changed = false;
+		/// <summary>The slots by Slot byte.</summary>
 		public Dictionary<byte, ItemSlot> slots = new Dictionary<byte, ItemSlot>();
 		/// <summary>The tab's items, with what its file holds that the slots do not show.
 		/// </summary>
 		internal PlayerInventory inventory = new PlayerInventory();
+		/// <summary>The file as it was opened or last saved, or null.</summary>
+		internal WorldFile source;
+		/// <summary>How the tab's items are stored; a new tab is 1.7.</summary>
+		IEraAdapter adapter = EraAAdapter.Instance;
+
+		/// <summary>True after a save whose file could not be read again.</summary>
+		internal bool NeedsReload { get; set; }
+
+		/// <summary>The tab's adapter. Setting it makes the slots follow; items are never
+		/// relabelled, so the slots are filled after it.</summary>
+		internal IEraAdapter Adapter
+		{
+			get { return adapter; }
+			set {
+				adapter = value;
+				foreach (ItemSlot slot in slots.Values) slot.Adapter = value;
+			}
+		}
 		
+		/// <summary>Raised when the editors have to show another slot or item.</summary>
 		public event Action<ItemSlot> Changed;
 		
+		/// <summary>Builds the slots and number boxes.</summary>
 		public Page()
 		{
 			UseVisualStyleBackColor = true;
@@ -80,13 +107,6 @@ namespace INVedit
 				(Image)resources.GetObject("delete2")
 			){ Location = new Point(407, 19), UseVisualStyleBackColor = true };
 			boxInventory.Controls.Add(delete);
-			delete.DeleteDone += delegate {
-				boxDamage.Enabled = false;
-				boxCount.Enabled = false;
-				boxDamage.Value = 0;
-				boxCount.Minimum = 0;
-				boxCount.Value = 0;
-			};
 			
 			boxDamage.LostFocus += BoxLostFocus;
 			boxCount.LostFocus += BoxLostFocus;
@@ -95,6 +115,19 @@ namespace INVedit
 
 			// Scale the fixed-pixel layout to the user's font size / UI scale.
 			UiScaler.ApplyContent(this);
+		}
+
+		/// <summary>Shows a completely read file, replacing what the tab held.</summary>
+		internal void Show(TabContent content)
+		{
+			source = content.File;
+			file = content.File.Path;
+			inventory = content.Inventory;
+			NeedsReload = false;
+			Adapter = content.Adapter;
+			Fill(inventory, slots);
+			Text = TabLogic.TabName(file);
+			changed = false;
 		}
 
 		/// <summary>Puts a model's items into the slots and redraws them.</summary>
@@ -116,6 +149,7 @@ namespace INVedit
 			}
 		}
 		
+		/// <summary>Adds one slot.</summary>
 		void CreateSlot(byte slot, int x, int y, Image def = null)
 		{
 			ItemSlot itemSlot = new ItemSlot(slot){
@@ -127,15 +161,17 @@ namespace INVedit
 			slots.Add(slot, itemSlot);
 		}
 		
+		/// <summary>Shows 0 in an emptied number box.</summary>
 		void BoxLostFocus(object sender, EventArgs e)
 		{
 			NumericUpDown box = (NumericUpDown)sender;
 			if (box.Text == "") box.Text = "0";
 		}
 		
+		/// <summary>Stores a typed damage or count.</summary>
 		void ValueChanged(object sender, EventArgs e)
 		{
-			if (selected.Item == null) return;
+			if (selected == null || selected.Item == null) return;
 			NumericUpDown box = (NumericUpDown)sender;
 			if (box == boxDamage) selected.Item.Damage = (short)box.Value;
 			if (box == boxCount) selected.Item.Count = (byte)box.Value;
@@ -144,10 +180,11 @@ namespace INVedit
 			if (!changed) {
 				changed = true;
 				Text += "*";
-				Parent.Parent.Text += "*";
+				if (Parent?.Parent != null) Parent.Parent.Text += "*";
 			}
 		}
 		
+		/// <summary>Selects a slot and shows its numbers.</summary>
 		void SelectionChanged(object sender, EventArgs e)
 		{
 			if (selected != null) {
@@ -173,6 +210,9 @@ namespace INVedit
 			if (Changed != null) Changed(selected);
 		}
 		
+		/// <summary>Updates the boxes and editors after a slot changed.</summary>
+		/// <param name="change">Whether the tab now has unsaved changes.</param>
+		/// <param name="enchantment">True when an editor changed the selected item.</param>
 		public void ItemChanged(bool change, bool enchantment = false)
 		{
 			if (selected != null) {
@@ -192,14 +232,14 @@ namespace INVedit
 				boxDamage.ValueChanged += ValueChanged;
 				boxCount.ValueChanged += ValueChanged;
 				
-				if (((TabControl)Parent).SelectedTab == this &&
+				if ((Parent as TabControl)?.SelectedTab == this &&
 				    Changed != null && !enchantment) Changed(selected);
 			}
 			
 			if (!changed && change) {
 				changed = true;
 				Text += "*";
-				if (((TabControl)Parent).SelectedTab == this)
+				if ((Parent as TabControl)?.SelectedTab == this && Parent.Parent != null)
 					Parent.Parent.Text += "*";
 			}
 		}

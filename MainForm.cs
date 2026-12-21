@@ -8,13 +8,14 @@ using System.Net;
 using System.ComponentModel;
 using System.Diagnostics;
 
-using INVedit.Model;
-using Minecraft.NBT;
+using INVedit.Saves;
 
 namespace INVedit
 {
+    /// <summary>The main window: the tabs, the item list and the tool bar.</summary>
     public partial class MainForm : Form, IScalable
     {
+        // The editor windows (null while closed), the group buttons and the updater's state.
         EnchantForm enchantForm = null;
         EditForm editForm = null;
         ItemDataForm itemDataForm = null;
@@ -31,6 +32,7 @@ namespace INVedit
         int currentServer;
         int serversChecked;
 
+        /// <summary>Builds the window and opens the given files.</summary>
         public MainForm(string[] files)
         {
             InitializeComponent();
@@ -70,6 +72,7 @@ namespace INVedit
                 if (File.Exists(file)) Open(file);
         }
 
+        /// <summary>The item images at the current scale, or null.</summary>
         ImageList scaledImages;
 
         /// <summary>Called by <see cref="UiScaler"/>: scales the pre-drawn images (item list
@@ -106,6 +109,7 @@ namespace INVedit
             catch (Exception ex) { Diagnostics.ShowError("Could not scale the item images.", ex); }
         }
 
+        /// <summary>Moves the window to where it was last closed.</summary>
         void RestoreWindowPosition()
         {
             try
@@ -125,6 +129,7 @@ namespace INVedit
             catch (Exception ex) { Logger.Error("Could not restore the window position", ex); }
         }
 
+        /// <summary>Shows the settings and applies them.</summary>
         void BtnSettingsClick(object sender, EventArgs e)
         {
             try
@@ -151,6 +156,7 @@ namespace INVedit
                 this, Settings.Current.KeepInFront, enchantForm, editForm, itemDataForm);
         }
 
+        /// <summary>Remembers the window position.</summary>
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             base.OnFormClosed(e);
@@ -164,45 +170,54 @@ namespace INVedit
             catch (Exception ex) { Logger.Error("Could not save the window position", ex); }
         }
 
+        /// <summary>Opens a file in a new tab, or says why it cannot.</summary>
         void Open(string file)
-        {
-            Page page = new Page();
-            page.Changed += Change;
-            Change(null);
-            Open(page, file);
-            tabControl.TabPages.Add(page);
-            tabControl.SelectedTab = page;
-        }
-
-        void Open(Page page, string file)
         {
             try
             {
-                FileInfo info = new FileInfo(file);
-                page.file = info.FullName;
-                if (info.Name == "level.dat") { page.Text = info.Directory.Name; }
-                else { page.Text = info.Name; }
-                Text = "INVedit - " + page.Text;
-                page.changed = false;
-                btnSave.Enabled = true;
-                btnCloseTab.Enabled = true;
-                btnReload.Enabled = true;
-                NbtTag tag = NbtTag.Load(file);
-                if (tag.Type == NbtTagType.Compound && tag.Contains("Data")) { tag = tag["Data"]; }
-                if (tag.Type == NbtTagType.Compound && tag.Contains("Player"))
-                    tag = tag["Player"];
-                if (tag.Type == NbtTagType.Compound && tag.Contains("Inventory"))
-                    tag = tag["Inventory"];
-                if (tag.Name != "Inventory") { throw new Exception("Can't find Inventory tag."); }
-                // Read completely before the tab changes; tag is the list, its parent the player.
-                PlayerInventory model = PlayerInventory.Load(tag.Parent);
-                page.inventory = model;
-                Page.Fill(model, page.slots);
+                LoadResult result = TabLogic.OpenInto(tabControl, file, ChoosePlayer,
+                    page => { page.Changed += Change; Change(null); });
+                if (result.Content == null) ReportLoad(result, file);
+                else ShowTabState();
             }
-            catch (Exception ex) { Diagnostics.ShowError("Could not complete the operation.", ex); }
+            catch (Exception ex) { Diagnostics.ShowError("Could not open the file.", ex); }
         }
 
-        /// <summary>Writes a tab to a file, backing up an existing .dat first.</summary>
+        /// <summary>Shows the refusal or error of a failed load; nothing after a cancel.
+        /// </summary>
+        void ReportLoad(LoadResult result, string file)
+        {
+            string name = SaveLogic.DisplayName(file);
+            if (result.Error != null)
+                Diagnostics.ShowError("Could not open " + name + ".", result.Error);
+            else if (result.Refusal != null)
+                MessageBox.Show(this, result.Refusal, "Cannot open " + name,
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
+        /// <summary>Asks for one of a world's player files.</summary>
+        string ChoosePlayer(IList<string> playerFiles)
+        {
+            using (PlayerChooserForm form = new PlayerChooserForm(playerFiles))
+            {
+                form.TopMost = TopMost;
+                // Files from the command line open before the window is shown.
+                return form.ShowDialog(Visible ? this : null) == DialogResult.OK
+                    ? form.SelectedFile : null;
+            }
+        }
+
+        /// <summary>Sets the title and buttons to match the selected tab.</summary>
+        void ShowTabState()
+        {
+            Page page = (Page)tabControl.SelectedTab;
+            Text = "INVedit - " + (page == null ? "Minecraft Inventory Editor" : page.Text);
+            btnSave.Enabled = btnCloseTab.Enabled = tabControl.TabPages.Count > 0;
+            btnReload.Enabled = page != null && page.file != null;
+        }
+
+        /// <summary>Writes a tab to a file, asking before another file is overwritten.
+        /// </summary>
         void Save(Page page, string file, bool confirmed = false)
         {
             try
@@ -210,80 +225,78 @@ namespace INVedit
                 FileInfo info = new FileInfo(file);
                 if (info.Exists && page.file != info.FullName && !confirmed)
                 {
-                    string str;
-                    if (info.Name == "level.dat")
-                        str = "Are you sure you want to overwrite " + info.Directory.Name + "?";
-                    else str = "Are you sure you want to overwrite '" + info.Name + "'?";
-                    DialogResult result = MessageBox.Show(str, "Question",
+                    string str = "Are you sure you want to overwrite '" + info.Name + "'?";
+                    DialogResult answer = MessageBox.Show(str, "Question",
                         MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-                    if (result != DialogResult.Yes) return;
+                    if (answer != DialogResult.Yes) return;
                 }
-                // page.file only changes after the save succeeds (a failure keeps the old file)
-                string target = info.FullName;
-                NbtTag root, tag;
-                if (info.Exists)
+                SaveResult result = TabLogic.Save(page, info.FullName);
+                if (result.Status != SaveStatus.Saved)
                 {
-                    root = NbtTag.Load(target);
-                    tag = root;
+                    ReportRefusedSave(page, info.FullName, result);
+                    return;
                 }
-                else
+                ShowTabState();
+                // The items may have been rewritten for the file.
+                page.ItemChanged(false);
+                Change(page.selected);
+                if (result.Adapted > 0)
+                    MessageBox.Show(this, result.Adapted + " items converted for "
+                        + result.AdaptedFor + ".", "Saved",
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                if (result.Converted > 0)
                 {
-                    if (info.Extension.ToLower() == ".dat")
-                    {
-                        MessageBox.Show("You can't create a new Minecraft level/player file.\n" +
-                                        "Select an existing one instead.", "Error",
-                                        MessageBoxButtons.OK, MessageBoxIcon.Error);
-                        return;
-                    }
-                    root = NbtTag.CreateCompound(
-                        "Inventory", NbtTag.CreateList(NbtTagType.Compound));
-                    tag = root;
-                }
-                if (tag.Type == NbtTagType.Compound && tag.Contains("Data")) { tag = tag["Data"]; }
-                if (tag.Type == NbtTagType.Compound && tag.Contains("Player"))
-                    tag = tag["Player"];
-                if (tag.Type != NbtTagType.Compound || !tag.Contains("Inventory"))
-                    throw new Exception("Can't find Inventory tag.");
-                // A new or different .inv gets the tab's whole list; a world keeps its own
-                // hidden entries.
-                bool replaceFile = !info.Exists
-                    || page.file != target && SaveLogic.IsInvFile(target);
-                Page.Collect(page.inventory, page.slots);
-                int converted = page.inventory.WriteTo(tag, replaceFile);
-                if (info.Exists && info.Extension.ToLower() == ".dat")
-                {
-                    // A new timestamped backup must exist before the world is overwritten.
-                    // If it cannot be made, abort with nothing written.
-                    try { BackupLogic.Create(target); }
-                    catch (Exception bex)
-                    {
-                        Diagnostics.ShowError("The save was cancelled because a backup of "
-                            + SaveLogic.DisplayName(target) + " could not be made. Nothing was "
-                            + "written and the world was not changed.", bex);
-                        return;
-                    }
-                }
-                root.Save(target);
-                page.inventory.Accept(tag);
-                page.file = target;
-                if (info.Name == "level.dat") { page.Text = info.Directory.Name; }
-                else { page.Text = info.Name; }
-                Text = "INVedit - " + page.Text;
-                page.changed = false;
-                btnReload.Enabled = true;
-                if (converted > 0)
-                {
-                    // The file is written, so the tab's items can now be changed to match it.
-                    page.inventory.FixStringIds();
-                    string notice = SaveLogic.ConvertedIdsText(converted);
+                    string notice = SaveLogic.ConvertedIdsText(result.Converted);
                     Logger.Info(notice);
                     MessageBox.Show(this, notice, "Item ids converted",
                                     MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
+                if (result.Warning != null)
+                    MessageBox.Show(this, result.Warning, "Saved",
+                                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                if (page.NeedsReload)
+                    MessageBox.Show(this, "The file was saved but could not be read again. "
+                        + "Reload the tab before saving it once more.", "Saved",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
-            catch (Exception ex) { Diagnostics.ShowError("Could not complete the operation.", ex); }
+            catch (Exception ex) { Diagnostics.ShowError("Could not save the file.", ex); }
         }
 
+        /// <summary>Says why nothing was saved, and offers a reload for a changed file.
+        /// </summary>
+        void ReportRefusedSave(Page page, string target, SaveResult result)
+        {
+            bool offer = result.Status == SaveStatus.RefusedChanged
+                && string.Equals(page.file, target, StringComparison.OrdinalIgnoreCase);
+            if (!offer)
+            {
+                MessageBox.Show(this, result.Message, "Not saved",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            DialogResult answer = MessageBox.Show(this, result.Message
+                + "\n\nReload it now? Unsaved changes will be lost.", "Not saved",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+            if (answer == DialogResult.Yes) Reload(page);
+        }
+
+        /// <summary>Reads a tab's file again; the tab is closed when that fails.</summary>
+        void Reload(Page page)
+        {
+            try
+            {
+                string file = page.file;
+                LoadResult result = TabLogic.Reload(tabControl, page, ChoosePlayer);
+                if (result.Content == null) ReportLoad(result, file);
+                else page.ItemChanged(false);
+                ShowTabState();
+                Page shown = (Page)tabControl.SelectedTab;
+                Change(shown == null ? null : shown.selected);
+            }
+            catch (Exception ex) { Diagnostics.ShowError("Could not reload the file.", ex); }
+        }
+
+        /// <summary>Accepts dragged .inv and .dat files.</summary>
         protected override void OnDragEnter(DragEventArgs e)
         {
             if (e.Data.GetDataPresent(DataFormats.FileDrop))
@@ -297,6 +310,8 @@ namespace INVedit
                 }
             }
         }
+
+        /// <summary>Opens the dropped files.</summary>
         protected override void OnDragDrop(DragEventArgs e)
         {
             OnDragEnter(e);
@@ -307,6 +322,7 @@ namespace INVedit
                 if (File.Exists(file)) Open(file);
         }
 
+        /// <summary>Fills the item list from the groups or the search.</summary>
         void UpdateItems()
         {
             boxItems.BeginUpdate();
@@ -319,6 +335,8 @@ namespace INVedit
             }
             else
             {
+                string typed = boxSearch.Text.Trim().ToLowerInvariant();
+                List<Data.Item> byName = DragLogic.EntriesByName(typed);
                 string id;
                 short testShort;
                 if (short.TryParse(boxSearch.Text, out testShort))
@@ -328,13 +346,26 @@ namespace INVedit
                         foreach (Data.Item item in Data.items[id].Values)
                             AddListed(item);
                     else boxItems.Items.Add(
-                        new ListViewItem("Unknown item " + id, 0) { Tag = new Item(id) });
+                        new ListViewItem("Unknown item " + id, 0) { Tag = new CatalogDrag(id) });
                 }
-                else foreach (CheckBox box in groups) if (box.Checked)
+                // A full id such as "minecraft:x"; one the tables lack is for 1.8 to 1.12.
+                else if (typed.IndexOf(':') >= 0)
+                {
+                    foreach (Data.Item item in byName) AddListed(item);
+                    if (byName.Count == 0 && !typed.EndsWith(":"))
+                        boxItems.Items.Add(new ListViewItem("Unknown item " + typed, 0)
+                            { Tag = new CatalogDrag(typed) });
+                }
+                else
+                {
+                    foreach (Data.Item item in byName) AddListed(item);
+                    foreach (CheckBox box in groups) if (box.Checked)
                             foreach (Data.Item item in ((Data.Group)box.Tag).items)
-                                if (item.name.IndexOf(boxSearch.Text,
+                                if (!byName.Contains(item) && item.name.IndexOf(
+                                        boxSearch.Text,
                                         StringComparison.InvariantCultureIgnoreCase) >= 0)
                                     AddListed(item);
+                }
             }
             boxItems.EndUpdate();
         }
@@ -343,9 +374,10 @@ namespace INVedit
         void AddListed(Data.Item item)
         {
             boxItems.Items.Add(new ListViewItem(item.name, item.imageIndex)
-                { Tag = new Item(item.id, 0, 0, item.damage) });
+                { Tag = new CatalogDrag(item) });
         }
 
+        /// <summary>Selects the item groups.</summary>
         void ItemMouseDown(object sender, MouseEventArgs e)
         {
             CheckBox self = (CheckBox)sender;
@@ -375,6 +407,7 @@ namespace INVedit
                 self.Checked = !self.Checked;
         }
 
+        /// <summary>Clears the search hint.</summary>
         void BoxSearchEnter(object sender, EventArgs e)
         {
             if (!boxSearch.Font.Italic) return;
@@ -383,6 +416,7 @@ namespace INVedit
             boxSearch.Text = "";
         }
 
+        /// <summary>Restores the search hint.</summary>
         void BoxSearchLeave(object sender, EventArgs e)
         {
             if (boxSearch.Text != "") return;
@@ -391,19 +425,21 @@ namespace INVedit
             boxSearch.Text = "Search...";
         }
 
+        /// <summary>Searches as the user types.</summary>
         void BoxSearchTextChanged(object sender, EventArgs e)
         {
             UpdateItems();
         }
 
+        /// <summary>Drags a list entry; the target slot builds the stack.</summary>
         void ItemDrag(object sender, ItemDragEventArgs e)
         {
             if (e.Button != MouseButtons.Left) return;
-            Item item = (Item)((ListViewItem)e.Item).Tag;
-            item = new Item(item.ID, item.Preferred, 0, item.Damage);
-            DoDragDrop(item, DragDropEffects.Copy | DragDropEffects.Move);
+            DoDragDrop(((ListViewItem)e.Item).Tag,
+                DragDropEffects.Copy | DragDropEffects.Move);
         }
 
+        /// <summary>Adds an empty 1.7 tab.</summary>
         void BtnNewClick(object sender, EventArgs e)
         {
             Page page = new Page();
@@ -418,12 +454,14 @@ namespace INVedit
             btnReload.Enabled = false;
         }
 
+        /// <summary>Asks for a file and opens it.</summary>
         void BtnOpenClick(object sender, EventArgs e)
         {
             if (openFileDialog.ShowDialog() == DialogResult.OK)
                 Open(openFileDialog.FileName);
         }
 
+        /// <summary>Saves the tab as a .inv file.</summary>
         void BtnSaveClick(object sender, EventArgs e)
         {
             // Plain Save / Save As writes .inv files only. Worlds are saved from the drop-down
@@ -436,9 +474,11 @@ namespace INVedit
                 Save(page, SaveLogic.EnsureInvExtension(saveFileDialog.FileName));
         }
 
+        /// <summary>Reloads the tab, asking first when it has changes.</summary>
         void BtnReloadClick(object sender, EventArgs e)
         {
-            if (((Page)tabControl.SelectedTab).changed)
+            Page page = (Page)tabControl.SelectedTab;
+            if (page.changed)
             {
                 DialogResult result = MessageBox.Show(
                     "Are you sure you want to reload this tab?\n" +
@@ -446,15 +486,10 @@ namespace INVedit
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (result != DialogResult.Yes) return;
             }
-            try
-            {
-                Page page = (Page)tabControl.SelectedTab;
-                Open(page, page.file);
-                page.ItemChanged(false);
-            }
-            catch (Exception ex) { Diagnostics.ShowError("Could not complete the operation.", ex); }
+            Reload(page);
         }
 
+        /// <summary>Closes the tab, asking first when it has changes.</summary>
         void BtnCloseTabClick(object sender, EventArgs e)
         {
             if (((Page)tabControl.SelectedTab).changed)
@@ -474,6 +509,7 @@ namespace INVedit
             }
         }
 
+        /// <summary>Opens the enchantment editor.</summary>
         void BtnEnchantClick(object sender, EventArgs e)
         {
             btnEnchant.Enabled = false;
@@ -489,6 +525,7 @@ namespace INVedit
             enchantForm.Show(this);
         }
 
+        /// <summary>Opens the book editor.</summary>
         void BtnEditClick(object sender, EventArgs e)
         {
             btnEdit.Enabled = false;
@@ -504,6 +541,7 @@ namespace INVedit
             editForm.Show(this);
         }
 
+        /// <summary>Opens the name, lore and owner editor.</summary>
         void BtnItemDataClick(object sender, EventArgs e)
         {
             btnItemData.Enabled = false;
@@ -519,6 +557,7 @@ namespace INVedit
             itemDataForm.Show(this);
         }
 
+        /// <summary>Shows a slot in the open editors.</summary>
         void Change(ItemSlot slot)
         {
             if (enchantForm != null)
@@ -529,6 +568,7 @@ namespace INVedit
                 itemDataForm.Update(slot);
         }
 
+        /// <summary>Copies the diagnostics report.</summary>
         void BtnDiagnosticsClick(object sender, EventArgs e)
         {
             try
@@ -545,6 +585,7 @@ namespace INVedit
             }
         }
 
+        /// <summary>Shows the about window.</summary>
         void BtnAboutClick(object sender, EventArgs e)
         {
             using (AboutForm about = new AboutForm())
@@ -554,6 +595,7 @@ namespace INVedit
             }
         }
 
+        /// <summary>Asks before unsaved tabs are lost.</summary>
         void MainFormFormClosing(object sender, FormClosingEventArgs e)
         {
             foreach (TabPage page in tabControl.TabPages)
@@ -568,6 +610,7 @@ namespace INVedit
                 }
         }
 
+        /// <summary>Switches tabs while an item is dragged over them.</summary>
         void TabControlDragOver(object sender, DragEventArgs e)
         {
             Point point = tabControl.PointToClient(new Point(e.X, e.Y));
@@ -579,11 +622,12 @@ namespace INVedit
                     break;
                 }
             if (hover == null || hover == tabControl.SelectedTab) return;
-            if (!e.Data.GetDataPresent(typeof(Item))) return;
+            if (DragLogic.Payload(e.Data) == null) return;
             tabControl.SelectedTab = hover;
             Change(((Page)tabControl.SelectedTab).selected);
         }
 
+        /// <summary>Updates the title, buttons and editors.</summary>
         void TabControlSelected(object sender, TabControlEventArgs e)
         {
             if (e.TabPage != null)
@@ -601,6 +645,7 @@ namespace INVedit
 
         }
 
+        /// <summary>Marks the menu entry that asks for a file.</summary>
         static readonly object SaveToFileTag = new object();
 
         /// <summary>Fills a drop-down with one entry per world, or a disabled message when there
@@ -627,11 +672,13 @@ namespace INVedit
             }
         }
 
+        /// <summary>Lists the worlds to open.</summary>
         void BtnOpenDropDownOpening(object sender, EventArgs e)
         {
             FillWorldItems(btnOpen, "Open from ");
         }
 
+        /// <summary>Opens the chosen world.</summary>
         void BtnOpenDropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
         {
             string file = e.ClickedItem.Tag as string;
@@ -641,18 +688,21 @@ namespace INVedit
             DeferLogic.AfterClose(this, CloseOpenMenu, delegate { Open(file); });
         }
 
+        /// <summary>Closes the Open drop-down.</summary>
         void CloseOpenMenu()
         {
             btnOpen.HideDropDown();
             btnOpen.DropDown.Close();
         }
 
+        /// <summary>Closes the Save drop-down.</summary>
         void CloseSaveMenu()
         {
             btnSave.HideDropDown();
             btnSave.DropDown.Close();
         }
 
+        /// <summary>Lists the worlds to save to.</summary>
         void BtnSaveDropDownOpening(object sender, EventArgs e)
         {
             FillWorldItems(btnSave, "Save to ");
@@ -662,6 +712,7 @@ namespace INVedit
             other.Tag = SaveToFileTag;
         }
 
+        /// <summary>Saves to the chosen world or file.</summary>
         void BtnSaveDropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
         {
             Page page = (Page)tabControl.SelectedTab;
@@ -690,8 +741,9 @@ namespace INVedit
             });
         }
 
-        /// <summary>Overwrites an EXISTING world file after a clear confirmation; Save makes the
-        /// .backup copy first.</summary>
+        /// <summary>Overwrites an EXISTING world file after a clear confirmation; the writer
+        /// makes the .backup copy first. A level.dat without a player asks for the player
+        /// file.</summary>
         void SaveToWorld(Page page, string file)
         {
             if (!SaveLogic.IsDatFile(file) || !File.Exists(file))
@@ -701,11 +753,20 @@ namespace INVedit
                     "Save to world", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
+            try { file = TabLogic.WorldTarget(file, ChoosePlayer); }
+            catch (Exception ex)
+            {
+                Diagnostics.ShowError("Could not read the world file.", ex);
+                return;
+            }
+            if (file == null) return;
             DialogResult result = MessageBox.Show(this, SaveLogic.ConfirmText(file),
                 "Save to world", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (result != DialogResult.Yes) return;
             Save(page, file, true);
         }
+
+        /// <summary>Checks for, downloads and installs an update.</summary>
         void BtnUpdateClick(object sender, EventArgs e)
         {
             switch (btnUpdate.Text)
@@ -752,6 +813,8 @@ namespace INVedit
                     break;
             }
         }
+
+        /// <summary>Reads a server's version list.</summary>
         void VersionCompleted(object sender, DownloadStringCompletedEventArgs e)
         {
             if (e.Error != null)
@@ -779,10 +842,14 @@ namespace INVedit
             }
             else btnUpdate.Text = "No update available";
         }
+
+        /// <summary>Shows the download progress.</summary>
         void FileProgress(object sender, DownloadProgressChangedEventArgs e)
         {
             barUpdate.Value = current * 100 + e.ProgressPercentage;
         }
+
+        /// <summary>Keeps a downloaded file and starts the next.</summary>
         void FileCompleted(object sender, DownloadDataCompletedEventArgs e)
         {
             if (e.Error != null)

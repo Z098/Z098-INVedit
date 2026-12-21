@@ -105,6 +105,32 @@ namespace INVedit.Saves
         /// without a marker).</summary>
         public FormatEra Era { get { return Detection.Era; } }
 
+        /// <summary>The root key of a .inv file that names a version without a DataVersion.
+        /// </summary>
+        public const string InvVersionKey = "INVeditVersion";
+
+        /// <summary>The value of <see cref="InvVersionKey"/> for Minecraft 1.8.</summary>
+        public const string Version18 = "1.8";
+
+        /// <summary>
+        /// How this file's items are stored. An Unknown era (an empty .inv without a marker)
+        /// is taken as 1.7, the format INVedit 1.1.0 wrote. A world without DataVersion is
+        /// 1.8; a .inv without one is 1.8 only when it says so, else the version is unknown.
+        /// </summary>
+        public IEraAdapter Adapter
+        {
+            get
+            {
+                if (Era != FormatEra.B) return EraAAdapter.Instance;
+                long? version = Detection.DataVersion;
+                if (Kind != NbtFileKind.Inv || version != null) return EraBAdapter.For(version);
+                NbtTag tag;
+                return Document.Root.TryGet(InvVersionKey, out tag)
+                    && tag.Type == NbtTagType.String && (string)tag == Version18
+                    ? EraBAdapter.For(null) : EraBAdapter.UnknownVersion;
+            }
+        }
+
         /// <summary>Instances come from <see cref="Open"/> and <see cref="FromBytes"/>.
         /// </summary>
         WorldFile()

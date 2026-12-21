@@ -51,14 +51,16 @@ namespace INVedit.Model
         /// <summary>Reads the lists of a player, or of the root of a .inv file.</summary>
         /// <param name="player">The compound holding Inventory and, maybe, EnderItems. It is
         /// not changed.</param>
+        /// <param name="adapter">The adapter of the file, when the caller detected it; null to
+        /// tell it from the player and the items.</param>
         /// <returns>The model.</returns>
         /// <exception cref="ArgumentException">Not a compound.</exception>
         /// <exception cref="InvalidOperationException">A list has another tag type.
         /// </exception>
-        public static PlayerInventory Load(NbtTag player)
+        public static PlayerInventory Load(NbtTag player, IEraAdapter adapter = null)
         {
             var model = new PlayerInventory();
-            int hidden = model.Read(player, false);
+            int hidden = model.Read(player, false, adapter);
             if (hidden > 0)
                 Logger.Info(hidden + " item entries are not shown and are kept unchanged.");
             return model;
@@ -71,18 +73,20 @@ namespace INVedit.Model
         /// again.
         /// </summary>
         /// <param name="player">The compound that was read or written.</param>
+        /// <param name="adapter">As for <see cref="Load"/>.</param>
         /// <remarks>A window that shows the offhand or the Ender Chest must refill those slots
         /// afterwards.</remarks>
-        public void Accept(NbtTag player)
+        public void Accept(NbtTag player, IEraAdapter adapter = null)
         {
-            Read(player, true);
+            Read(player, true, adapter);
         }
 
         /// <summary>Copies the lists and reads their items.</summary>
         /// <param name="player">The compound to read.</param>
         /// <param name="keepShown">True to leave the main and armor items as they are.</param>
+        /// <param name="adapter">The file's adapter, or null to tell it here.</param>
         /// <returns>The number of entries that are not shown.</returns>
-        int Read(NbtTag player, bool keepShown)
+        int Read(NbtTag player, bool keepShown, IEraAdapter adapter)
         {
             CheckCompound(player);
             NbtTag newInventory = FindList(player, SlotKey.InventoryList);
@@ -95,7 +99,7 @@ namespace INVedit.Model
                 + Index(ender, SlotKey.TryFromEnder);
 
             // A player's DataVersion tells the era better than a single item can.
-            IEraAdapter adapter = EraAdapterBase.ForPlayer(player);
+            if (adapter == null) adapter = EraAdapterBase.ForPlayer(player);
             foreach (SlotKey key in SlotKey.All)
             {
                 if (keepShown && IsAlwaysWritten(key)) continue;
@@ -150,6 +154,45 @@ namespace INVedit.Model
             if (repeated > 0)
                 Logger.Info(repeated + " repeated item entries of changed slots were removed.");
             return convertedSlots.Count;
+        }
+
+        /// <summary>
+        /// The model to write into a world of a version: this one when every item that
+        /// <see cref="WriteTo"/> would write is of it, else a copy with those converted. This
+        /// model is not changed.
+        /// </summary>
+        /// <param name="target">The world's adapter.</param>
+        /// <param name="converted">The model to write, or null when refused.</param>
+        /// <param name="count">The number of items converted.</param>
+        /// <param name="problems">One line for each item the version cannot take.</param>
+        /// <returns>False when any item would be lost or changed in meaning.</returns>
+        public bool TryConvert(IEraAdapter target, out PlayerInventory converted,
+            out int count, out IList<string> problems)
+        {
+            var copy = new PlayerInventory { inventory = inventory, ender = ender };
+            foreach (var pair in originals) copy.originals.Add(pair.Key, pair.Value);
+            foreach (var pair in items) copy.items.Add(pair.Key, pair.Value);
+            count = 0;
+            problems = new List<string>();
+            foreach (SlotKey key in SlotKey.All)
+            {
+                Item item = this[key];
+                // An item of another era is left for the writer's check to refuse.
+                if (item == null || item.Era != target.Era
+                    || DragLogic.SameVersion(item.Adapter, target)
+                    || !IsAlwaysWritten(key) && !IsChanged(key))
+                    continue;
+                Item result;
+                string problem;
+                if (item.TryConvert(target, key.SlotByte, out result, out problem))
+                {
+                    copy.items[key] = result;
+                    count++;
+                }
+                else problems.Add(key + ": " + problem);
+            }
+            converted = problems.Count > 0 ? null : count > 0 ? copy : this;
+            return problems.Count == 0;
         }
 
         /// <summary>After a successful save, converts the digit-only ids of the items whose

@@ -418,3 +418,16 @@
 - Review approved after fixes (reviews/2026-12-21-v1.2.0-s6-8e8f4ee.md). Open notes: no
   backup when overwriting another .inv (S7 prompt). Full suite passed (584 tests).
 - Next: S7 (main window wiring). Dev builds still not for real 1.8+ worlds.
+
+## 2026-12-21 - v1.2.0 step S7 done (main window wiring)
+
+- Added `TabLogic.cs` (open, reload, save of tabs; no tab without a fully read file),
+  `DragLogic.cs` (`CatalogDrag`, drag preparation through the target adapter),
+  `PlayerChooserForm.cs`; wired `MainForm`, `Page`, `ItemSlot`, `DeleteItemSlot`.
+- Saving into a world of another version converts items or refuses the whole save (D3);
+  a .inv records its version (root DataVersion, or INVeditVersion=1.8); overwritten .inv
+  files are backed up. Registry-name search in the item list.
+- Review blocked first, fixes approved (reviews/2026-12-21-v1.2.0-s7-3ba51fe.md). Open:
+  Alt split merges stacks with another Damage (pre-existing, for S8/S9). Full suite passed
+  (603 tests).
+- Next: S8 (editors). Dev builds still not for real 1.8+ worlds.
