@@ -332,3 +332,13 @@
   detailed plan, tests first, review before testing. Check Java for the data generator.
 - Loose ends: make-test-kit.ps1 says .NET 4.8 (should be 4.8.1); Logger culture; unsettled
   licensing of shipped 1.7 PNGs; allow rule for release.ps1 still in settings.local.json.
+
+## 2026-12-21 - Fixtures recreated and verified (issue #1)
+
+- Private worlds recreated: 1.7.10, 1.8.9, 1.12.2, 1.20.4, 1.21.4, 26.4.1. Fixture tests:
+  20 of 20 passed, 12 files. The worlds stay off GitHub.
+- Every item each version supports is present: enchanted, named, written book, head, damaged
+  tool, 4 armor, offhand (1.12.2+), ender chest (all versions).
+- Data shape findings are folded into ROADMAP.md (eras section).
+- Open: era A/B rule for a file with no items; compound SkullOwner is not covered.
+- Next: detailed v1.2.0 plan for user approval before any code.
