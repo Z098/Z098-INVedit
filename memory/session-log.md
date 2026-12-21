@@ -378,3 +378,12 @@
   and 112 release self-tests passed; the fixture theory ran on all 6 private worlds.
 - Carried forward: S4 must read a missing `Damage` as 0; S6 rules are in the plan.
 - Next: S3 (legacy id map).
+
+## 2026-12-21 - v1.2.0 step S3 done (legacy id map)
+
+- Added include/legacy-ids.txt and its loader in Data.cs; formatted Data.cs separately.
+- Id table and B enchantments cross-checked with two public lists: no errors.
+- Review: blocked first, fixes approved (reviews/2026-12-21-v1.2.0-s3-d14dfe4.md). 464
+  tests and 112 release self-tests passed.
+- S4 notes added to memory/v1.2.0-plan.md.
+- Next: S4 (stack and adapters).

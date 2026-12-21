@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Windows.Forms;
 using System.Drawing.Drawing2D;
 using System.Resources;
+using System.Text.RegularExpressions;
 
 namespace INVedit
 {
@@ -26,6 +27,8 @@ namespace INVedit
         /// <summary>Enchantments of items.txt, by enchantment id.</summary>
         public static readonly Dictionary<string, Enchantment> enchantments =
             new Dictionary<string, Enchantment>();
+        /// <summary>Numeric item ids mapped to the 1.8-1.12 registry names.</summary>
+        public static readonly LegacyIdMap legacyIds = new LegacyIdMap();
 
         /// <summary>Icon shown for an item that is not in the tables.</summary>
         public static Image unknown;
@@ -39,14 +42,17 @@ namespace INVedit
         /// </summary>
         public static bool Headless;
 
-        /// <summary>Loads items.txt, replacing earlier data.</summary>
+        /// <summary>The id map file, expected in the same folder as items.txt.</summary>
+        public const string LegacyIdsFile = "legacy-ids.txt";
+
+        /// <summary>Loads items.txt, then the id map beside it, replacing earlier data.</summary>
         /// <param name="path">Path of items.txt; image paths are relative to the current
         /// directory.</param>
         public static void Init(string path)
         {
             // Re-initialisation (self test, tests) starts from empty tables.
             items.Clear(); groups.Clear(); enchantable.Clear(); enchantments.Clear();
-            images.Clear(); list.Images.Clear();
+            images.Clear(); list.Images.Clear(); legacyIds.Clear();
             ResourceManager resources =
                 new ResourceManager("INVedit.Resources", typeof(Data).Assembly);
             unknown = (Image)resources.GetObject("unknown");
@@ -262,14 +268,39 @@ namespace INVedit
                     if (Headless)
                         throw new DataException(
                             "items.txt error at line " + i + ": " + e.Message);
-                    if (MessageBox.Show(
-                        "Error at line " + i + ": " + e.Message +
-                        "\n\nDetails were saved to the log file:\n" + Logger.CurrentLogPath,
-                        "Warning", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning)
-                        == DialogResult.Cancel)
-                        return;
+                    // Cancel stops reading items.txt; the id map is still loaded below.
+                    if (!ContinueAfterError("Error at line " + i + ": " + e.Message))
+                        break;
                 }
             }
+
+            LoadLegacyIds(Path.Combine(
+                Path.GetDirectoryName(Path.GetFullPath(path)), LegacyIdsFile));
+        }
+
+        /// <summary>Reads the id map; a missing or bad file leaves the map empty.</summary>
+        static void LoadLegacyIds(string path)
+        {
+            try
+            {
+                legacyIds.Load(File.ReadAllLines(path));
+            }
+            catch (Exception e)
+            {
+                Logger.Error(LegacyIdsFile + " could not be loaded", e);
+                if (Headless)
+                    throw new DataException(LegacyIdsFile + " error: " + e.Message, e);
+                ContinueAfterError(LegacyIdsFile + " error: " + e.Message);
+            }
+        }
+
+        /// <summary>Shows a data file error; returns false if the user pressed Cancel.</summary>
+        static bool ContinueAfterError(string message)
+        {
+            return MessageBox.Show(
+                message + "\n\nDetails were saved to the log file:\n" + Logger.CurrentLogPath,
+                "Warning", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning)
+                != DialogResult.Cancel;
         }
 
         /// <summary>Loads an image file once and returns the cached copy afterwards.</summary>
@@ -382,9 +413,136 @@ namespace INVedit
             /// <summary>The display name, as shown in the enchantment list.</summary>
             public override string ToString() { return name; }
         }
+
+        /// <summary>One entry of legacy-ids.txt.</summary>
+        internal class LegacyId
+        {
+            /// <summary>Numeric item or block id as text.</summary>
+            public readonly string id;
+            /// <summary>Registry name used by Minecraft 1.8-1.12, with "minecraft:".</summary>
+            public readonly string name;
+            /// <summary>False for a block that has no item in 1.8-1.12.</summary>
+            public readonly bool hasItem;
+
+            /// <summary>Creates an entry.</summary>
+            internal LegacyId(string id, string name, bool hasItem)
+            {
+                this.id = id;
+                this.name = name;
+                this.hasItem = hasItem;
+            }
+        }
+
+        /// <summary>
+        /// The numeric id to 1.8-1.12 registry name map, plus the enchantments that exist only
+        /// there. Only entries with an item form translate, so that translation is one-to-one.
+        /// </summary>
+        internal class LegacyIdMap
+        {
+            /// <summary>A valid namespaced registry name.</summary>
+            static readonly Regex NamePattern = new Regex("^minecraft:[a-z0-9_]+$");
+
+            /// <summary>Every entry by numeric id.</summary>
+            readonly Dictionary<string, LegacyId> byId = new Dictionary<string, LegacyId>();
+            /// <summary>Numeric id by name, only for entries with an item form.</summary>
+            readonly Dictionary<string, string> byName = new Dictionary<string, string>();
+
+            /// <summary>Era B (1.8-1.12) enchantments by id; 1.7 does not have them.</summary>
+            public readonly Dictionary<string, Enchantment> eraBEnchantments =
+                new Dictionary<string, Enchantment>();
+
+            /// <summary>Every entry, including blocks without an item form.</summary>
+            public IEnumerable<LegacyId> Entries { get { return byId.Values; } }
+
+            /// <summary>Empties the map.</summary>
+            public void Clear()
+            {
+                byId.Clear(); byName.Clear(); eraBEnchantments.Clear();
+            }
+
+            /// <summary>Gets the 1.8-1.12 item name for a numeric id.</summary>
+            /// <returns>False if the id is unknown or has no item in 1.8-1.12.</returns>
+            public bool TryGetName(string id, out string name)
+            {
+                LegacyId entry;
+                name = byId.TryGetValue(id, out entry) && entry.hasItem ? entry.name : null;
+                return name != null;
+            }
+
+            /// <summary>Gets the numeric item id for a namespaced 1.8-1.12 name.</summary>
+            /// <returns>False if no item has that name.</returns>
+            public bool TryGetId(string name, out string id)
+            {
+                return byName.TryGetValue(name, out id);
+            }
+
+            /// <summary>Replaces the map with the content of legacy-ids.txt.</summary>
+            /// <exception cref="DataException">A line is invalid; the map is left empty.
+            /// </exception>
+            public void Load(string[] lines)
+            {
+                Clear();
+                int number = 0;
+                try
+                {
+                    while (number < lines.Length)
+                    {
+                        string line = lines[number++].Trim();
+                        if (line == "" || line[0] == '#') continue;
+                        // Long item lists continue on the next line after a comma.
+                        while (line.EndsWith(",") && number < lines.Length)
+                            line += lines[number++].Trim();
+                        string[] split = line.Split(
+                            new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                        if (split[0] == "+") AddEnchantment(split);
+                        else AddId(split);
+                    }
+                }
+                catch (Exception e)
+                {
+                    Clear();
+                    throw new DataException("Line " + number + ": " + e.Message, e);
+                }
+            }
+
+            /// <summary>Adds an "ID NAME [-]" line.</summary>
+            void AddId(string[] split)
+            {
+                if (split.Length < 2 || split.Length > 3 || (split.Length == 3 && split[2] != "-"))
+                    throw new DataException("Invalid number of columns.");
+                short number = short.Parse(split[0]);
+                if (!NamePattern.IsMatch(split[1]))
+                    throw new DataException("Invalid name '" + split[1] + "'.");
+                LegacyId entry = new LegacyId(number.ToString(), split[1], split.Length == 2);
+                byId.Add(entry.id, entry);
+                if (entry.hasItem) byName.Add(entry.name, entry.id);
+            }
+
+            /// <summary>Adds a "+ EID NAME MAX ERA ITEMS" line.</summary>
+            void AddEnchantment(string[] split)
+            {
+                if (split.Length != 6 || split[4] != "B")
+                    throw new DataException("Invalid enchantment line.");
+                List<string> itemList = new List<string>(split[5].Split(
+                    new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
+                foreach (string item in itemList)
+                    if (!byId.ContainsKey(item))
+                        throw new DataException("Unmapped item id '" + item + "'.");
+                // Later code reads the id as a number, so reject anything else here.
+                short id, max;
+                if (!short.TryParse(split[1], out id) || id < 0)
+                    throw new DataException("Invalid enchantment id '" + split[1] + "'.");
+                if (!short.TryParse(split[3], out max) || max <= 0)
+                    throw new DataException("Invalid maximum level '" + split[3] + "'.");
+                if (itemList.Count == 0)
+                    throw new DataException("Empty item list.");
+                eraBEnchantments.Add(id.ToString(), new Enchantment(
+                    id.ToString(), split[2].Replace('_', ' '), max, itemList));
+            }
+        }
     }
 
-    /// <summary>A data file (items.txt) is invalid.</summary>
+    /// <summary>A data file (items.txt, legacy-ids.txt) is invalid.</summary>
     public class DataException : Exception
     {
         /// <summary>Creates the exception without a message.</summary>
