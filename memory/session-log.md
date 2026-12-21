@@ -363,3 +363,10 @@
 - Next: pick the generic texture pack; start v1.1.1 (hotfix) once the user asks for code.
 - Decided: no v1.1.1 release. The item id hotfix is part of v1.2.0 on the v1.2.0 branch
   (ROADMAP.md and memory/v1.2.0-plan.md updated to match).
+
+## 2026-12-21 - v1.2.0 step S1 done (NBT helpers)
+
+- Item id hotfix committed as 2f4527b (new items saved with numeric ids in 1.7 files).
+- Step S1 (NBT helpers) reviewed. 358 tests and 112 release self-tests passed.
+  Committed as de7c92e.
+- Next: S2 (era detection) started.
