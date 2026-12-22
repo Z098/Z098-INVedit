@@ -493,3 +493,23 @@
 - Mojang textures must still be removed from the repo and from the v1.1.0 downloads in v1.3.0.
 - ROADMAP.md is updated with the v1.3.0 work, not now (changes outside reviews/, memory/
   and tests/human/ break the release review gate).
+
+## 2026-12-22 - v1.3.0 automatic texture pack plan (user request)
+
+- Design: when INVedit opens a world and has no texture pack for that Minecraft version in
+  %APPDATA%\INVedit\textures\<version>\, and Minecraft is installed, it builds the pack itself
+  from the user's own game jar. It takes item and block textures, plus entity textures for
+  chests, shulker boxes, banners, shield and heads. It is built once per version, with a
+  progress message. Built packs are never uploaded or shipped.
+- Jar search order:
+  1. Standard .minecraft\versions\<ver>\<ver>.jar.
+  2. MultiMC/Prism libraries\com\mojang\minecraft\<ver>\minecraft-<ver>-client.jar. The user
+     confirmed MultiMC keeps the jar in its libraries folder, not the instance.
+  3. A "choose the jar" fallback.
+- Test copies: Z:\vmaccess\INVedit\Jars\<ver>\minecraft-<ver>-client.jar.
+- Version: taken from the DataVersion range (1.8 and later). 1.7 files have no DataVersion,
+  so the app uses whichever 1.7 jar is installed.
+- No game installed: simple self-drawn placeholder icons, or a pack the user picks.
+- Personal test packs (outside the repo) at C:\Users\Curtis\Desktop\Z098 INVedit texture
+  packs\<ver>\ for 1.7.10, 1.8.9, 1.12.2, 1.20.4, 1.21.4 and 26.4.1. pack_format values are
+  1, 1, 3, 22, 46 and 104. 26.4.1 may need min_format/max_format.
