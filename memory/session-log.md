@@ -513,3 +513,20 @@
 - Personal test packs (outside the repo) at C:\Users\Curtis\Desktop\Z098 INVedit texture
   packs\<ver>\ for 1.7.10, 1.8.9, 1.12.2, 1.20.4, 1.21.4 and 26.4.1. pack_format values are
   1, 1, 3, 22, 46 and 104. 26.4.1 may need min_format/max_format.
+## 2026-12-22 - Version detection plan for v1.3.0 textures (test worlds)
+
+- Six test worlds scanned: 1.7.10, 1.8.9, 1.12.2, 1.20.4, 1.21.4 and 26.4.1.
+- level.dat Data.Version (Name, Id, Snapshot, Series) exists from 1.9 on. Seen in 1.12.2
+  (Name 1.12.2, Id 1343), 1.20.4 (Id 3700), 1.21.4 (Id 4189) and 26.4.1 (Id 5141).
+  Series is present from 1.20.4. Data.Version.Id equals DataVersion.
+- 1.7.10 and 1.8.9 have neither Data.Version nor DataVersion. They only have the root
+  version int (the Anvil marker), which is the same in every release.
+- Decision: for 1.9 and later, read the exact version from Data.Version.Name and Id. Fall
+  back to the DataVersion range when they are missing.
+- Decision: for 1.7 and 1.8 era files, use the NEWEST installed jar of that era. The user
+  chose this for 1.7; the same rule applies to 1.8 unless the user says otherwise.
+- Plan item: Inspector.cs prints only DataVersion today. v1.3.0 --inspect must also print
+  Data.Version.Name.
+- Open: the 26.4.1 Data.Version.Name was not read cleanly in the scan. Decode it properly
+  when building the detector and check it against that test world.
+
