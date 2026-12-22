@@ -470,3 +470,12 @@
 - Whole-release review approved (reviews/2026-12-21-v1.2.0-release-*.md); L1-L3 doc fixes
   done. Full suite passed (650 tests).
 - Next: in-game human test (issue #2), then release only when the user asks.
+
+## 2026-12-22 - Bundled texture pack decision (v1.3.0)
+
+- Decision: the v1.3.0 bundled generic texture pack is Pixel Perfection Legacy, under
+  CC BY-SA 4.0. The author is credited in the app and the README.
+- CC BY-SA applies to the bundled textures. The Modrinth page says CC BY but links the
+  BY-SA license, so BY-SA is used.
+- The files the audit flagged are dropped. Coverage is 374 of 589 items.
+- ROADMAP.md is not changed here; it is updated with the v1.3.0 work.
