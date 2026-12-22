@@ -56,28 +56,45 @@ user asks. Later versions are proposals the user can change.
   done. The approved plan is in `memory/v1.2.0-plan.md`.
 - **v1.3.0 (planned):** era C editable, plus item data sourcing (hybrid: an authored
   catalog of facts in the repo; names and icons read from the user's own Minecraft jar).
-  The jar is found from the saves folder by walking up from it: official launcher
-  `.minecraft\versions\<version>\<version>.jar` beside saves; MultiMC
-  `libraries\com\mojang\minecraft\<version>\` under the MultiMC root, above `instances\`.
-  A manual choice is the fallback. The MultiMC path is not yet verified on a real install.
-  Textures and custom resource packs are part of this release (see Textures below).
+  Textures and custom resource packs are part of this release: the app builds a texture
+  pack per Minecraft version from the user's own game jar (see Textures below), and
+  `--inspect` also prints `Data.Version.Name`.
 - **v1.4.0 (planned):** era D editable.
 - **v1.5.0 (planned):** era E editable (armor and offhand in `equipment`).
 - **v2.0.0 (proposed):** GitHub Releases self-update, an installer for the app, and release
   pipeline hardening. The self-update must work with an installed copy.
 
-## Textures (decided 2026-12-21)
+## Textures (decided 2026-12-21, revised 2026-12-22)
 
-- Mojang textures will no longer be shipped with the app.
-- v1.3.0 reads textures and names from the user's installed game and supports custom
-  texture and resource packs (the former "Long term" item, now in v1.3.0): item textures and
-  names from the user's own packs, including custom items a pack defines (custom model data
-  or item model). Pack files are read locally and never copied into the repository.
-- A freely licensed generic pack (being chosen) is bundled for when Minecraft is not
-  available.
+- INVedit supports texture packs but bundles none. No Mojang textures are shipped. Pixel
+  Perfection Legacy is used for testing only (licence unclear): it stays in a gitignored
+  folder, never committed or shipped.
+- v1.3.0 builds the pack itself. When a world is opened, no texture pack exists for its
+  version in `%APPDATA%\INVedit\textures\<version>\` and the game is installed, INVedit
+  builds one from the user's own game jar: item, block and entity textures (chests, shulker
+  boxes, banners, shield, heads). It is built once per version, with progress shown. Built
+  packs are never uploaded or shipped.
+- With no game and no pack, the app shows simple placeholder icons. Custom texture and
+  resource packs the user picks are supported too, including custom items a pack defines
+  (custom model data or item model); pack files are read locally, never copied into the repo.
+- Jar search order: the standard `.minecraft\versions\<ver>\<ver>.jar`; MultiMC/Prism
+  `libraries\com\mojang\minecraft\<ver>\minecraft-<ver>-client.jar`; then a
+  choose-the-jar fallback. The MultiMC path is not yet verified on a real install.
+- Version choice: for 1.9 and later read `level.dat` `Data.Version.Name` and `Id`, with the
+  DataVersion range as the fallback. 1.7 and 1.8 era files carry neither, so the newest
+  installed jar of that era is used.
 - Once that works, the old Mojang textures are removed from the repository and the v1.1.0
   downloads are replaced.
 - Add a notice that the app is not an official Minecraft product (in the app and README).
+
+## To do, not scheduled to a version
+
+- **Alpha and Beta era support (not currently supported or tested):** Minecraft Alpha,
+  Beta 1.x and release 1.0 to 1.6. Today a Beta-style player file with numeric ids opens as
+  era A (the 1.7 format) and is labelled "Minecraft 1.7"; this is only covered by a synthetic
+  test, and no real Beta world has been tested. Alpha and Indev formats are probably
+  unsupported. To do: relabel era A as "Minecraft Beta 1.x to 1.7", add a real Beta world to
+  the tests, build a Beta item list from game data, and mention it in the README.
 
 ## Phases
 
@@ -101,8 +118,8 @@ Status key: done, in progress, planned.
 - Phase 6, UI rewiring: done for eras A and B (v1.2.0). Offhand slot, Ender Chest tab,
   format label, refusal message; later eras may need more.
 - Phase 7, Data sourcing: planned (v1.3.0). Item catalog, names and icons from the user's
-  own game files; textures from the game or a custom pack, with a bundled generic pack as
-  the fallback.
+  own game files; textures built from the game jar or a custom pack, with placeholder icons
+  as the fallback.
 - Phase 8, Editors: done for eras A and B (v1.2.0), planned for later eras. Enchantments,
   books, names, lore, player heads.
 - Phase 9, Self-update: planned (v2.0.0). GitHub Releases updater with SHA-256 check. It must
@@ -114,8 +131,8 @@ Status key: done, in progress, planned.
 - Packaging (framework-dependent or self-contained). The v2.0.0 installer's technology is
   not chosen yet; whichever is picked, self-update must work with an installed copy.
 - Decided 2026-12-21: Mojang textures are no longer shipped (see Textures above). Still open:
-  which freely licensed generic pack to bundle (being chosen), and whether `items.txt`
-  shipped in v1.1.0 stays (licensing question).
+  whether `items.txt` shipped in v1.1.0 stays (licensing question). Decided 2026-12-22: no
+  texture pack is bundled.
 - Decided 2026-12-20: names and icons come from the user's own Minecraft jar (hybrid); stay
   on .NET Framework 4.8.1; keep today's player-file choice when both level and player files
   hold a player; the data generator is run here by an agent.
