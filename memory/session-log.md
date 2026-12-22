@@ -479,3 +479,17 @@
   BY-SA license, so BY-SA is used.
 - The files the audit flagged are dropped. Coverage is 374 of 589 items.
 - ROADMAP.md is not changed here; it is updated with the v1.3.0 work.
+
+## 2026-12-22 - No bundled texture pack decision (supersedes the bundled pack decision)
+
+- Decision: INVedit supports texture packs but does NOT bundle any pack. Textures come from
+  the user's installed game or a pack the user chooses. With neither, the app shows simple
+  self-drawn placeholder icons (name or letters on a colour).
+- Pixel Perfection Legacy (release 26.4-104.0) covers 580 of 589 catalog items. It is missing
+  chests, heads, banners, shulker boxes and the shield. Its licence is unclear: Modrinth says
+  CC BY, the link says BY-SA, and the zip has no licence file.
+- Pixel Perfection Legacy is used for testing only. It is kept in a gitignored folder
+  (tests/fixtures-private/ or a new gitignored tests folder), never committed or shipped.
+- Mojang textures must still be removed from the repo and from the v1.1.0 downloads in v1.3.0.
+- ROADMAP.md is updated with the v1.3.0 work, not now (changes outside reviews/, memory/
+  and tests/human/ break the release review gate).
