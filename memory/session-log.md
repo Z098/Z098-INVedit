@@ -539,3 +539,28 @@
 - They must never be committed, put in release assets, or posted anywhere.
 - To do in v1.3.0: make tests/setup-fixtures.ps1 and make-test-kit.ps1 handle them, and
   make tests that need textures skip with a notice when they are absent (like worlds).
+
+## 2026-12-22 - Texture build test plan (v1.3.0)
+
+- Requirement: we must test INVedit's automatic texture pack building once it is
+  implemented.
+- Automated tests build a pack from each test jar into a temp folder. Jars are at
+  Z:\vmaccess\INVedit\Jars\<ver>\minecraft-<ver>-client.jar, copied or pointed to by an
+  environment variable. Skip with a notice when absent (like worlds).
+- Compare the file lists and PNG counts with the personal reference packs in
+  tests/fixtures-private/texturepacks/ (item/block/entity counts):
+  1.7.10 214/349/15, 1.8.9 227/373/55, 1.12.2 343/478/132, 1.20.4 587/990/180,
+  1.21.4 644/1039/189, 26.4.1 836/1322/186.
+- Synthetic tiny jars, committed as generic fixtures, for the logic tests: jar search
+  order, MultiMC libraries layout, version choice (Data.Version / DataVersion), newest jar
+  for the 1.7 and 1.8 eras, corrupt or truncated jar, jar without textures, read-only cache
+  folder, and cancel mid-build (no half-built pack left).
+- Human test steps for TEST-GUIDE.txt:
+  - Open each of the six test worlds with no cached pack: the pack builds once, with
+    progress, and icons appear.
+  - Reopen a world: no rebuild.
+  - Delete the cache folder: it rebuilds.
+  - Rename the jar: placeholder icons appear.
+  - Choose-the-jar fallback.
+  - MultiMC layout on the test computer.
+- Never commit the jars, packs or extracted textures.
