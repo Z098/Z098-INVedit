@@ -530,3 +530,12 @@
 - Open: the 26.4.1 Data.Version.Name was not read cleanly in the scan. Decode it properly
   when building the detector and check it against that test world.
 
+
+## 2026-12-22 Test texture packs
+
+- The personal test texture packs are Mojang-derived and for personal use only.
+- They live in the gitignored tests/fixtures-private/texturepacks/ and in
+  Z:\vmaccess\INVedit\texturepacks\ (the shared test folder).
+- They must never be committed, put in release assets, or posted anywhere.
+- To do in v1.3.0: make tests/setup-fixtures.ps1 and make-test-kit.ps1 handle them, and
+  make tests that need textures skip with a notice when they are absent (like worlds).
